@@ -1,0 +1,2251 @@
+<!--
+  ============================================================================
+  PROJETO JUTSU - jogo de memoria dos selos de mao (HTML + CSS + JavaScript)
+  ============================================================================
+  Como o jogo funciona, em resumo:
+    1. O jogo mostra uma sequencia de selos de mao (botoes com animais).
+    2. O jogador precisa repetir a sequencia tocando nos selos na mesma ordem.
+    3. Ao completar a sequencia, o ULTIMO selo decide qual jutsu o Naruto
+       solta, animado, no palco (Rasengan, Chidori, Bola de Fogo, Dragao de
+       Agua, Clones das Sombras ou Invocacao).
+    4. A cada rodada certa entra um selo novo na sequencia, ou seja, o jogo
+       fica mais dificil aos poucos. Errar um selo encerra a partida.
+
+  Organizacao deste arquivo unico (nao precisa instalar nada para rodar,
+  basta abrir no navegador):
+    - <head>  : configuracoes da pagina, fontes e TODO o CSS (visual).
+    - <body>  : a estrutura visivel (titulo, placar, palco, botoes de selo).
+    - script  : TODA a logica do jogo em JavaScript puro, sem bibliotecas.
+
+  Convencao importante que liga as tres partes: o JavaScript controla o
+  visual apenas adicionando/removendo CLASSES CSS (por exemplo, a classe
+  "play-rasengan" no palco). Quem desenha e anima de verdade e o CSS.
+  Assim, a logica (JS) e a apresentacao (CSS) ficam separadas.
+  ============================================================================
+-->
+<!doctype html>
+<!-- A tag <html> e a raiz do documento. O atributo lang="pt-BR" avisa ao
+     navegador (e a leitores de tela) que o idioma da pagina e portugues
+     brasileiro, o que ajuda na pronuncia e na acessibilidade. -->
+<html lang="pt-BR">
+  <!-- ======================= CABECALHO (<head>) =======================
+       O <head> nao aparece na tela: ele guarda configuracoes da pagina,
+       como codificacao de caracteres, comportamento no celular, titulo da
+       aba, fontes externas e o bloco <style> com todo o CSS do jogo. -->
+  <head>
+    <!-- charset="utf-8": define a codificacao de caracteres como UTF-8, que
+         suporta acentos (a, e, c) e emojis. Sem isso, os textos em pt-BR e
+         os emojis dos selos poderiam aparecer quebrados. -->
+    <meta charset="utf-8" />
+    <!-- viewport: essencial para o jogo funcionar bem no celular. Diz ao
+         navegador movel para usar a largura real da tela (width=device-width)
+         sem zoom forcado (initial-scale=1). viewport-fit=cover permite usar
+         a tela inteira, inclusive a area do "notch" de alguns aparelhos. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- color-scheme "light dark": avisa que a pagina sabe trabalhar nos
+         dois temas (claro e escuro). Com isso, elementos nativos do
+         navegador (barras de rolagem, por exemplo) acompanham o tema do
+         sistema operacional do jogador. -->
+    <meta name="color-scheme" content="light dark" />
+    <!-- Favicon vazio (href="data:,"): impede que o navegador tente baixar
+         um icone /favicon.ico que nao existe, evitando um erro 404 no
+         console. E um truque comum em paginas de arquivo unico. -->
+    <link rel="icon" href="data:," />
+    <!-- <title>: o nome que aparece na aba do navegador e nos favoritos. -->
+    <title>Projeto Jutsu</title>
+    <!-- preconnect: abre a conexao com os servidores do Google Fonts um
+         pouco antes de baixar as fontes. Isso acelera o carregamento das
+         letras personalizadas, porque o navegador ja deixa a "linha"
+         pronta enquanto le o resto da pagina. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+    <!-- Fontes do Google Fonts:
+         - Fredoka: fonte arredondada e chamativa, usada no titulo, nos
+           numeros do placar e no nome do jutsu que aparece no palco.
+         - Nunito: fonte limpa e legivel, usada nos textos em geral.
+         Os numeros apos wght@ sao os pesos (espessuras) baixados.
+         display=swap faz o texto aparecer logo com uma fonte reserva e
+         trocar quando a fonte oficial terminar de baixar. -->
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <!-- ============================ CSS ============================
+         Tudo dentro de <style> e CSS: as regras que definem cores,
+         tamanhos, posicoes e ANIMACOES de cada elemento da pagina.
+         A estrutura do CSS segue a mesma ordem visual do jogo:
+         variaveis -> base da pagina -> particulas -> titulo -> placar ->
+         palco e Naruto -> animacoes de cada jutsu -> mensagem -> selos ->
+         botoes de acao -> fim de jogo -> ajustes de celular e acessibilidade.
+         Lembrete: o JavaScript quase nao mexe em estilo diretamente; ele
+         liga/desliga classes (ex.: .play-fogo, .flash, .locked) e o CSS
+         reage a essas classes com o visual e as animacoes. -->
+    <style>
+      /* ------------------------------------------------------------------
+         VARIAVEIS DE COR (tema claro)
+         :root representa o elemento raiz (<html>). Variaveis CSS comecam
+         com dois hifens (--bg, --ink...) e guardam valores reutilizaveis.
+         Definir as cores aqui, num lugar so, permite trocar o tema inteiro
+         mudando poucos valores, em vez de cacar cores espalhadas pelo CSS.
+         Uso: background: var(--bg);  ->  pega o valor guardado em --bg.
+         ------------------------------------------------------------------ */
+      :root {
+        color-scheme: light dark;
+        /* --bg e --bg-deep: as duas cores do degrade de fundo da pagina
+           (azul bem claro em cima, laranja bem claro embaixo, combinando
+           com as cores do Naruto). */
+        --bg: #e0f2fe;
+        --bg-deep: #ffedd5;
+        /* --panel: fundo semitransparente dos "cartoes" (placar, botao de
+           som). rgba() = vermelho, verde, azul e alfa (transparencia):
+           0.78 significa 78% opaco, deixando o fundo aparecer um pouco.
+           --panel-solid e a versao totalmente opaca, usada no cartao de
+           fim de jogo, que precisa se destacar mais. */
+        --panel: rgba(255, 255, 255, 0.78);
+        --panel-solid: #ffffff;
+        /* --ink ("tinta"): cor principal do texto. --ink-soft e a versao
+           mais suave, para textos secundarios (subtitulo, legendas).
+           --line e a cor das bordas fininhas dos cartoes. */
+        --ink: #1e2a4a;
+        --ink-soft: #46587d;
+        --line: rgba(30, 42, 74, 0.14);
+        /* --success-bright: verde do brilho quando o jogador acerta um selo.
+           --orange / --orange-deep: laranja do Naruto, usado no titulo e no
+           botao principal. --blue: azul da bandana/jaqueta.
+           --gold / --gold-soft: dourado dos detalhes (pontinhos de progresso,
+           bordas, destaques). */
+        --success-bright: #22a35f;
+        --orange: #f26d1d;
+        --orange-deep: #c2410c;
+        --blue: #2456a6;
+        --gold: #e9a820;
+        --gold-soft: #ffd66b;
+        /* --seal-bg: fundo dos botoes de selo. --seal-shadow: cor da sombra
+           "3D" embaixo de cada selo. --msg-bg: fundo da caixa de mensagem
+           que orienta o jogador ("Observe os selos...", "Sua vez!"). */
+        --seal-bg: #ffffff;
+        --seal-shadow: rgba(36, 86, 166, 0.18);
+        --msg-bg: rgba(255, 255, 255, 0.85);
+      }
+      /* ------------------------------------------------------------------
+         TEMA ESCURO AUTOMATICO
+         @media (prefers-color-scheme: dark) aplica as regras de dentro
+         apenas quando o sistema do jogador esta no modo escuro. Aqui so
+         REDEFINIMOS as variaveis de cor: como o resto do CSS usa var(--...),
+         a pagina inteira muda de tema sem duplicar nenhuma regra.
+         ------------------------------------------------------------------ */
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1530;
+          --bg-deep: #060b1d;
+          --panel: rgba(255, 255, 255, 0.07);
+          --panel-solid: #14224a;
+          --ink: #f2f7ff;
+          --ink-soft: #b8c7e8;
+          --line: rgba(255, 255, 255, 0.14);
+          --seal-bg: #1b2c55;
+          --seal-shadow: rgba(0, 0, 0, 0.4);
+          --msg-bg: rgba(255, 255, 255, 0.09);
+        }
+      }
+
+      /* ------------------------------------------------------------------
+         BASE DA PAGINA
+         O seletor * alcanca TODOS os elementos. box-sizing: border-box faz
+         a largura/altura declarada ja incluir padding e borda, o que torna
+         os tamanhos previsiveis (sem isso, um elemento de 100px com 10px de
+         padding viraria 120px de verdade).
+         -webkit-tap-highlight-color: transparent remove o retangulo cinza
+         que alguns celulares mostram ao tocar num botao.
+         ------------------------------------------------------------------ */
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      /* scroll-behavior: smooth faz a rolagem da pagina deslizar suavemente
+         (usado quando o cartao de fim de jogo entra na tela).
+         overflow-x: clip impede rolagem horizontal causada por elementos
+         decorativos que vazam um pouco para fora da tela. */
+      html { scroll-behavior: smooth; overflow-x: clip; }
+      /* body: o corpo visivel da pagina.
+         - margin: 0 remove a margem padrao do navegador.
+         - min-height: 100dvh garante altura de pelo menos a tela inteira
+           (dvh = altura dinamica da janela, boa para celular).
+         - font-family lista fontes em ordem de preferencia: Nunito primeiro;
+           se nao carregar, usa fontes do sistema.
+         - background empilha tres camadas: dois brilhos radiais (dourado no
+           topo, laranja embaixo) sobre um degrade linear vertical.
+         - background-attachment: fixed mantem o fundo parado ao rolar.
+         - padding-bottom com env(safe-area-inset-bottom) respeita a area
+           segura de celulares com notch/barra inferior. */
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        font-family: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(ellipse 90% 55% at 50% -10%, rgba(255, 214, 107, 0.35), transparent 60%),
+          radial-gradient(ellipse 70% 50% at 85% 110%, rgba(242, 109, 29, 0.2), transparent 65%),
+          linear-gradient(180deg, var(--bg) 0%, var(--bg-deep) 100%);
+        background-attachment: fixed;
+        overflow-x: hidden;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      /* Botoes nao herdam a fonte da pagina por padrao; font-family: inherit
+         corrige isso. cursor: pointer mostra a "maozinha" ao passar o mouse. */
+      button { font-family: inherit; cursor: pointer; }
+      /* Acessibilidade: quando um botao recebe foco pelo TECLADO (Tab), ele
+         ganha um contorno dourado bem visivel. :focus-visible so aparece na
+         navegacao por teclado, nao no clique do mouse. */
+      button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+
+      /* ---------- partículas de chakra ---------- */
+      /* ------------------------------------------------------------------
+         PARTICULAS DE CHAKRA (fundo animado)
+         .chakra-field e uma camada fixa (position: fixed) cobrindo a tela
+         inteira, atras do conteudo (z-index: 1). pointer-events: none faz
+         ela ignorar cliques, para nunca bloquear os botoes do jogo.
+         As particulas em si (.mote) sao criadas pelo JavaScript.
+         ------------------------------------------------------------------ */
+      .chakra-field { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+      /* .mote: cada particulazinha brilhante. Comeca abaixo da tela
+         (bottom: -4vh), e um circulo (border-radius: 50%) com brilho
+         (box-shadow) na cor guardada em --mote, definida pelo JavaScript
+         para cada particula. A animacao "rise" a faz subir sem parar
+         (infinite). will-change avisa o navegador para otimizar o movimento. */
+      .mote {
+        position: absolute; bottom: -4vh; border-radius: 50%;
+        background: var(--mote, #ffd66b);
+        box-shadow: 0 0 10px 2px var(--mote, #ffd66b);
+        animation-name: rise; animation-timing-function: linear; animation-iteration-count: infinite;
+        will-change: transform;
+      }
+      /* @keyframes rise: o roteiro da animacao de subida. As porcentagens
+         sao momentos da animacao (0% = inicio, 100% = fim). A particula sobe
+         de 4vh ate -108vh (atravessa a tela) balancando para os lados com
+         --sway, um deslocamento horizontal sorteado pelo JavaScript para
+         cada particula nao subir em linha reta igual as outras.
+         translate3d usa a placa de video, deixando a animacao leve. */
+      @keyframes rise {
+        0% { transform: translate3d(0, 4vh, 0); }
+        25% { transform: translate3d(var(--sway), -28vh, 0); }
+        50% { transform: translate3d(calc(var(--sway) * -1), -55vh, 0); }
+        75% { transform: translate3d(var(--sway), -82vh, 0); }
+        100% { transform: translate3d(0, -108vh, 0); }
+      }
+
+      /* .wrap: a coluna central que segura todo o conteudo do jogo.
+         max-width limita a largura em telas grandes e margin: 0 auto
+         centraliza. position: relative + z-index: 2 coloca o conteudo
+         ACIMA das particulas de chakra (z-index: 1). */
+      .wrap {
+        position: relative; z-index: 2;
+        max-width: 1020px; margin: 0 auto;
+        padding: 18px 16px 34px;
+      }
+
+      /* header: cabecalho com o titulo do jogo e o subtitulo explicativo,
+         tudo centralizado. */
+      header { text-align: center; margin-bottom: 6px; }
+      /* h1: o titulo "Projeto Jutsu". clamp(min, ideal, max) faz o tamanho
+         da fonte crescer com a largura da tela (7vw), mas nunca menor que
+         2rem nem maior que 3.1rem: responsivo sem precisar de media queries. */
+      h1 {
+        font-family: "Fredoka", "Nunito", sans-serif;
+        font-size: clamp(2rem, 7vw, 3.1rem);
+        font-weight: 700; letter-spacing: 0.01em;
+        margin: 0; line-height: 1.05;
+      }
+      /* A palavra "Jutsu" do titulo fica laranja (span.orange dentro do h1). */
+      h1 .orange { color: var(--orange); }
+      /* .subtitle: a frase curta abaixo do titulo que explica o objetivo.
+         max-width em rem evita linhas longas demais em telas largas. */
+      .subtitle {
+        margin: 6px auto 0; max-width: 36rem;
+        color: var(--ink-soft); font-weight: 700;
+        font-size: clamp(0.95rem, 3.6vw, 1.05rem); line-height: 1.45;
+      }
+
+      /* ---------- placar ---------- */
+      /* ------------------------------------------------------------------
+         PLACAR
+         .scorebar e a fileira com Rodada / Pontos / Jutsus / botao de som.
+         display: flex coloca os itens lado a lado; flex-wrap: wrap permite
+         quebrar para a linha de baixo se nao couber; justify-content:
+         center centraliza o conjunto.
+         ------------------------------------------------------------------ */
+      .scorebar {
+        display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+        margin: 16px 0 4px;
+      }
+      /* .stat: cada "pilula" do placar (rotulo + numero). border-radius:
+         999px arredonda totalmente as pontas, formando a pilula.
+         backdrop-filter: blur desfoca o que esta atras do cartao
+         semitransparente, efeito de "vidro fosco". */
+      .stat {
+        display: flex; align-items: baseline; gap: 7px;
+        background: var(--panel); border: 1.5px solid var(--line);
+        border-radius: 999px; padding: 7px 16px;
+        backdrop-filter: blur(6px);
+      }
+      /* .stat .label: o rotulozinho em maiusculas ("RODADA", "PONTOS").
+         letter-spacing afasta um pouco as letras para dar ar de etiqueta. */
+      .stat .label { font-size: 0.78rem; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+      /* .stat .value: o numero do placar, em fonte Fredoka grande.
+         min-width reserva espaco para o numero nao "pular" de largura
+         quando muda de 9 para 10, por exemplo. */
+      .stat .value {
+        font-family: "Fredoka", sans-serif; font-size: 1.3rem; font-weight: 700; line-height: 1;
+        min-width: 1.2ch; text-align: center; display: inline-block;
+      }
+      /* .pop: classe que o JavaScript adiciona rapidinho quando o numero
+         muda, disparando a animacao "pop" (o numero cresce e fica dourado
+         por um instante). E o feedback visual de que algo pontuou. */
+      .stat .value.pop { animation: pop 0.35s ease; }
+      @keyframes pop { 40% { transform: scale(1.35); color: var(--gold); } }
+      /* .sound-btn: botao redondo de ligar/desligar o som (emoji de
+         alto-falante). 44px e um tamanho confortavel para tocar no celular. */
+      .sound-btn {
+        border: 1.5px solid var(--line); background: var(--panel);
+        border-radius: 999px; width: 44px; height: 44px; font-size: 1.15rem;
+        display: inline-flex; align-items: center; justify-content: center;
+        backdrop-filter: blur(6px);
+      }
+
+      /* ------------------------------------------------------------------
+         LAYOUT PRINCIPAL (palco + area dos selos)
+         display: grid organiza em grade. No celular e uma coluna so
+         (palco em cima, selos embaixo). Em telas largas (>= 820px, regra
+         logo abaixo) vira duas colunas: palco de 360px a esquerda e a
+         area do jogo ocupando o resto (1fr = uma fracao do espaco livre).
+         ------------------------------------------------------------------ */
+      .layout {
+        display: grid; gap: 8px 28px; align-items: start;
+        grid-template-columns: 1fr;
+      }
+      /* Telas largas (tablet deitado/computador): duas colunas e o palco
+         fica "grudado" (position: sticky) ao rolar a pagina, para o jogador
+         sempre ver o Naruto enquanto interage com os selos. */
+      @media (min-width: 820px) {
+        .layout { grid-template-columns: 360px 1fr; margin-top: 10px; }
+      /* ------------------------------------------------------------------
+         PALCO DO JUTSU
+         .stage-zone e a coluna que contem o palco e a legenda abaixo dele.
+         ------------------------------------------------------------------ */
+        .stage-zone { position: sticky; top: 18px; }
+      }
+
+      /* ---------- palco do jutsu ---------- */
+      .stage-zone { text-align: center; padding-top: 2px; }
+      /* .stage: a "caixa" do palco onde o Naruto fica e os jutsus acontecem.
+         - width: min(340px, 92vw): no maximo 340px, mas nunca mais que 92%
+           da largura da tela (para caber no celular).
+         - aspect-ratio mantem a proporcao largura/altura automaticamente.
+         - overflow: hidden recorta tudo que sair da caixa (o dragao entrando,
+           o sapo caindo etc. nao vazam para fora do palco).
+         - background em camadas: brilho da lua + degrade de ceu noturno
+           (azul escuro em cima ate verde escuro embaixo, o campo de treino).
+         - position: relative serve de referencia para os elementos internos
+           posicionados com position: absolute (Naruto, jutsus, banner...).
+         Importante: e NESTE elemento que o JavaScript coloca as classes
+         play-rasengan, play-chidori etc. para disparar cada animacao. */
+      .stage {
+        position: relative; width: min(340px, 92vw); aspect-ratio: 340 / 330;
+        margin: 0 auto; border-radius: 26px; overflow: hidden;
+        border: 3px solid rgba(255, 214, 107, 0.55);
+        background:
+          radial-gradient(ellipse 80% 45% at 78% 8%, rgba(255, 240, 190, 0.28), transparent 60%),
+          linear-gradient(180deg, #101d4d 0%, #173a6b 42%, #14524f 74%, #0d3a33 100%);
+        box-shadow: 0 18px 40px rgba(6, 30, 40, 0.35), inset 0 0 60px rgba(0, 0, 20, 0.35);
+      }
+      @media (min-width: 820px) { .stage { width: 360px; aspect-ratio: 360 / 420; } }
+      /* .scene: camada interna que guarda todo o cenario (estrelas, lua,
+         pinheiros, chao, Naruto e jutsus). inset: 0 = ocupa o palco inteiro.
+         Ela existe separada para poder TREmer (animacao stageShake) sem
+         tremer a moldura do palco nem o banner com o nome do jutsu. */
+      .scene { position: absolute; inset: 0; }
+      /* .stars: camada das estrelinhas do ceu. Cada estrela e um <i> criado
+         pelo JavaScript em posicao sorteada. */
+      .stars { position: absolute; inset: 0; }
+      /* Cada estrela: pontinho branco redondo que pisca (animacao
+         starTwinkle alternando a opacidade). O JavaScript sorteia posicao,
+         tamanho e atraso da piscada para nao piscarem todas juntas. */
+      .stars i {
+        position: absolute; border-radius: 50%; background: #fff;
+        animation: starTwinkle 2.4s ease-in-out infinite alternate;
+      }
+      @keyframes starTwinkle { from { opacity: 0.25; } to { opacity: 1; } }
+      /* .moon: a lua no canto superior direito do palco. Um circulo com
+         degrade radial (claro no centro, dourado na borda) e um brilho
+         ao redor feito com box-shadow espalhado. */
+      .moon {
+        position: absolute; top: 5%; right: 9%; width: 15%; aspect-ratio: 1;
+        border-radius: 50%;
+        background: radial-gradient(circle at 38% 34%, #fffbe8, #ffe9a8 62%, #f5cf6b);
+        box-shadow: 0 0 34px 10px rgba(255, 233, 168, 0.55);
+      }
+      /* .pines: a silhueta dos pinheiros ao fundo. E um SVG desenhado no
+         HTML (triangulos escuros) esticado na largura do palco, atras do
+         Naruto, para dar profundidade ao cenario. */
+      .pines { position: absolute; left: 0; right: 0; bottom: 7%; width: 100%; height: 26%; }
+      /* .ground: o chao do campo de treino, uma elipse verde na parte de
+         baixo do palco. O degrade radial simula luz caindo no centro,
+         onde o Naruto fica em pe. */
+      .ground {
+        position: absolute; left: -6%; right: -6%; bottom: -9%; height: 24%;
+        border-radius: 50%;
+        background: radial-gradient(ellipse at 50% 30%, #57a773 0%, #2f7d4f 55%, #1d5c3a 100%);
+      }
+      /* ---------- Naruto (SVG desenhado no código) ---------- */
+      /* ------------------------------------------------------------------
+         O NARUTO (personagem desenhado em SVG pelo JavaScript)
+         --naruto-w guarda a LARGURA do Naruto. Varios efeitos (Rasengan na
+         mao, Chidori, Bola de Fogo, clones) calculam posicao e tamanho a
+         partir dessa variavel com calc(), entao tudo continua alinhado com
+         o corpo dele mesmo se o palco mudar de tamanho.
+         ------------------------------------------------------------------ */
+      .stage { --naruto-w: clamp(138px, 42vw, 162px); }
+      /* .aura: o brilho de chakra atras do Naruto quando um jutsu e
+         lancado. E um circulo com degrade que some nas bordas; a cor vem
+         de --aura, que o JavaScript troca conforme o jutsu (azul para o
+         Rasengan, laranja para a Bola de Fogo...). Comeca invisivel
+         (opacity: 0) e mix-blend-mode: screen faz o brilho somar com o
+         fundo, como luz de verdade. */
+      .aura {
+        position: absolute; z-index: 4; pointer-events: none;
+        left: 50%; bottom: calc(4.5% + var(--naruto-w) * 0.42);
+        width: calc(var(--naruto-w) * 1.7); aspect-ratio: 1; border-radius: 50%;
+        transform: translate(-50%, 50%);
+        background: radial-gradient(circle, var(--aura, #ffd66b) 0%, transparent 62%);
+        mix-blend-mode: screen; opacity: 0;
+      }
+      /* Seletor esperto: [class*="play-"] significa "a classe contem o texto
+         play-". Ou seja: sempre que QUALQUER jutsu estiver tocando
+         (play-rasengan, play-fogo...), a aura pulsa atras do Naruto.
+         Assim nao precisamos repetir a regra para cada jutsu. */
+      .stage[class*="play-"] .aura { animation: auraPulse 0.8s ease-in-out infinite alternate; }
+      @keyframes auraPulse {
+        from { opacity: 0.38; transform: translate(-50%, 50%) scale(0.94); }
+        to { opacity: 0.62; transform: translate(-50%, 50%) scale(1.05); }
+      }
+      /* .naruto: o personagem no palco, centralizado (left: 50% +
+         translateX(-50%)) e encostado embaixo. z-index: 6 o coloca na
+         frente do cenario e da maioria dos efeitos. A animacao narutoBob
+         faz ele flutuar de leve o tempo todo, como se estivesse "vivo"
+         esperando o proximo selo. O desenho em si e um SVG montado pelo
+         JavaScript (funcao narutoSVG), reaproveitado tambem nos clones. */
+      .naruto {
+        position: absolute; left: 50%; bottom: 4.5%; z-index: 6;
+        width: var(--naruto-w);
+        transform: translateX(-50%);
+        filter: drop-shadow(0 8px 10px rgba(0, 0, 30, 0.45));
+        animation: narutoBob 2.2s ease-in-out infinite;
+      }
+      /* O SVG do Naruto (e dos clones) ocupa 100% da largura do seu
+         contêiner. overflow: visible permite que bracos girados saiam um
+         pouco da caixa do desenho sem serem cortados. */
+      .naruto svg, .clone svg { width: 100%; height: auto; display: block; overflow: visible; }
+      .naruto svg { transition: transform 0.3s ease; }
+      /* narutoBob: sobe e desce 6px em ciclo de 2.2s. Repare que o
+         translateX(-50%) aparece em todos os quadros: como a animacao
+         substitui o transform inteiro, precisamos repetir a centralizacao
+         em cada passo, senao o Naruto "pularia" para o lado. */
+      @keyframes narutoBob {
+        0%, 100% { transform: translateX(-50%) translateY(0); }
+        50% { transform: translateX(-50%) translateY(-6px); }
+      }
+      /* .sign: classe temporaria que o JavaScript coloca no Naruto a cada
+         selo mostrado/tocado. Dispara um pulinho rapido (narutoSign) e,
+         pelas regras mais abaixo, junta as maos dele no peito, como quem
+         faz o sinal de mao do jutsu. */
+      .naruto.sign { animation: narutoSign 0.34s ease; }
+      @keyframes narutoSign {
+        40% { transform: translateX(-50%) translateY(-10px) scale(1.04); }
+      }
+      /* .dizzy ("tonto"): classe colocada quando o jogador ERRA o selo.
+         O Naruto balanca de um lado para o outro e os olhos viram "><"
+         (regras .eyes-dizzy mais abaixo). Feedback visual do erro. */
+      .naruto.dizzy { animation: narutoDizzy 0.9s ease; }
+      @keyframes narutoDizzy {
+        20% { transform: translateX(-50%) rotate(-9deg); }
+        45% { transform: translateX(-50%) rotate(8deg) translateY(4px); }
+        70% { transform: translateX(-50%) rotate(-5deg); }
+      }
+      /* braços e cabeça se mexem conforme o jutsu */
+      /* ------------------------------------------------------------------
+         BRACOS E CABECA (poses do Naruto)
+         Os bracos (.arm-l = esquerdo, .arm-r = direito) e a cabeca (.head)
+         sao grupos <g> dentro do SVG. transform-box: fill-box faz a rotacao
+         usar a caixa do proprio desenho como referencia, e transform-origin
+         define o "ombro" (o ponto em torno do qual o braco gira).
+         transition anima a mudanca de pose suavemente (0.32s), com uma curva
+         cubic-bezier que passa um pouquinho do ponto e volta, dando um ar
+         elastico e divertido ao movimento.
+         ------------------------------------------------------------------ */
+      .arm { transition: transform 0.32s cubic-bezier(0.2, 1.35, 0.4, 1); transform-box: fill-box; }
+      .arm-l { transform-origin: 76% 12%; }
+      .arm-r { transform-origin: 24% 12%; }
+      .head { transition: transform 0.3s ease; transform-box: fill-box; transform-origin: 50% 88%; }
+      /* .eyes: os olhos piscam sozinhos a cada 4.6s (animacao blink achata
+         os olhos por um instante com scaleY). Detalhe pequeno que deixa o
+         personagem muito mais "vivo". */
+      .eyes { transform-box: fill-box; transform-origin: center; animation: blink 4.6s ease-in-out infinite; }
+      @keyframes blink {
+        0%, 91%, 98%, 100% { transform: scaleY(1); }
+        94% { transform: scaleY(0.08); }
+      }
+      /* .eyes-dizzy: os olhos "><" de tonto existem no desenho mas ficam
+         invisiveis. Quando o Naruto ganha a classe .dizzy, os olhos normais
+         somem e os de tonto aparecem (troca de opacidade). */
+      .eyes-dizzy { opacity: 0; }
+      .naruto.dizzy .eyes { opacity: 0; }
+      .naruto.dizzy .eyes-dizzy { opacity: 1; }
+      /* selo de mão: mãos juntas no peito */
+      /* POSE DE SELO: maos juntas no peito. Vale em tres situacoes: quando
+         ele faz o sinal de mao (.sign), na Bola de Fogo e nos Clones das
+         Sombras (jutsus que comecam com selo de maos). Girar o braco
+         esquerdo -73 graus e o direito +73 graus traz as duas maos para
+         o centro do peito. */
+      .naruto.sign .arm-l,
+      .stage.play-fogo .naruto .arm-l,
+      .stage.play-clones .naruto .arm-l { transform: rotate(-73deg); }
+      .naruto.sign .arm-r,
+      .stage.play-fogo .naruto .arm-r,
+      .stage.play-clones .naruto .arm-r { transform: rotate(73deg); }
+      /* Na pose de tonto, os bracos caem para os lados (rotacao contraria),
+         reforçando a ideia de que o jutsu falhou. */
+      .naruto.dizzy .arm-l { transform: rotate(40deg); }
+      .naruto.dizzy .arm-r { transform: rotate(-40deg); }
+      /* 🌀 Rasengan: mão direita erguida segurando a esfera */
+      /* POSE DO RASENGAN: o Naruto acelera o balanco (animation-duration
+         menor), inclina o corpo e levanta o braco DIREITO bem alto
+         (rotate(-122deg)) para segurar a esfera de chakra acima da mao.
+         A posicao da esfera no CSS do Rasengan foi calculada para cair
+         exatamente nessa mao erguida. A cabeca inclina junto, olhando
+         para a esfera. */
+      .stage.play-rasengan .naruto { animation-duration: 1.1s; }
+      .stage.play-rasengan .naruto svg { transform: translateY(3px) rotate(-2deg); }
+      .stage.play-rasengan .naruto .arm-r { transform: rotate(-122deg); }
+      .stage.play-rasengan .naruto .arm-l { transform: rotate(26deg); }
+      .stage.play-rasengan .naruto .head { transform: rotate(5deg); }
+      /* ⚡ Chidori: avanço com o braço estendido */
+      /* POSE DO CHIDORI: em vez do balanco normal, ele da um avanco rapido
+         para a frente (chidoriDash desloca 14px para a direita e "congela"
+         la com animation-fill-mode both), corpo inclinado e braco direito
+         estendido para a frente, onde fica o nucleo eletrico. */
+      .stage.play-chidori .naruto { animation: chidoriDash 0.4s ease both; }
+      @keyframes chidoriDash {
+        from { transform: translateX(-50%); }
+        to { transform: translateX(calc(-50% + 14px)) translateY(2px); }
+      }
+      .stage.play-chidori .naruto svg { transform: rotate(5deg); }
+      .stage.play-chidori .naruto .arm-r { transform: rotate(-60deg); }
+      .stage.play-chidori .naruto .arm-l { transform: rotate(34deg); }
+      .stage.play-chidori .naruto .head { transform: rotate(7deg); }
+      /* 🔥 Bola de Fogo: selo nas mãos, cabeça para trás soprando */
+      /* POSE DA BOLA DE FOGO: maos juntas no selo (regra compartilhada
+         acima), corpo levemente para tras e cabeca levantada, como quem
+         enche o peito e sopra a bola de fogo para cima. */
+      .stage.play-fogo .naruto svg { transform: rotate(-3deg); }
+      .stage.play-fogo .naruto .head { transform: rotate(-4deg) translateY(-3px); }
+      /* 🐉 Dragão de Água: braços erguidos guiando o dragão */
+      /* POSE DO DRAGAO DE AGUA: os dois bracos erguidos (122 graus para
+         cada lado) guiando o dragao, e o corpo balanca de um lado para o
+         outro (narutoSway), imitando o movimento da agua. */
+      .stage.play-agua .naruto { animation: narutoSway 0.85s ease-in-out infinite alternate; }
+      @keyframes narutoSway {
+        from { transform: translateX(-50%) rotate(-3deg); }
+        to { transform: translateX(-50%) rotate(3deg) translateY(-5px); }
+      }
+      .stage.play-agua .naruto .arm-l { transform: rotate(122deg); }
+      .stage.play-agua .naruto .arm-r { transform: rotate(-122deg); }
+      .stage.play-agua .naruto .head { transform: rotate(-5deg); }
+      /* 🐸 Invocação: agacha, pula e pousa em cima do sapo */
+      /* POSE DA INVOCACAO: a mais elaborada. summonRide faz o Naruto
+         agachar (escala achatada), pular bem alto (translateY(-76%)) e
+         pousar em cima do sapo gigante, com um pequeno quique ao pousar.
+         Os bracos so levantam no final (transition-delay de 0.85s nas
+         regras seguintes), comemorando em cima do sapo. O tempo casa com
+         a queda do sapo (animacao toadDrop, mais abaixo). */
+      .stage.play-invocacao .naruto { animation: summonRide 1s cubic-bezier(0.3, 1.3, 0.45, 1) 0.35s both; }
+      @keyframes summonRide {
+        0% { transform: translateX(-50%) translateY(0); }
+        28% { transform: translateX(-50%) translateY(4%) scale(1.05, 0.9); }
+        58% { transform: translateX(-50%) translateY(-76%); }
+        74% { transform: translateX(-50%) translateY(-66%) scale(1.04, 0.94); }
+        88% { transform: translateX(-50%) translateY(-72%); }
+        100% { transform: translateX(-50%) translateY(-70%); }
+      }
+      .stage.play-invocacao .naruto .arm-l { transform: rotate(122deg); transition-delay: 0.85s; }
+      .stage.play-invocacao .naruto .arm-r { transform: rotate(-122deg); transition-delay: 0.85s; }
+      .stage.play-invocacao .naruto .head { transform: rotate(-3deg); }
+      /* .orb: bolinha de chakra que sobe do Naruto a cada selo ACERTADO
+         pelo jogador. O JavaScript cria uma nova a cada acerto, na cor do
+         selo, e ela sobe e some (orbRise). E o feedback de "chakra
+         carregando" enquanto a sequencia e repetida. */
+      .orb {
+        position: absolute; z-index: 7; border-radius: 50%; pointer-events: none;
+        animation: orbRise 0.85s ease-out forwards;
+      }
+      @keyframes orbRise {
+        0% { opacity: 1; transform: translate(0, 0) scale(1); }
+        100% { opacity: 0; transform: translate(var(--dx), -110px) scale(0.4); }
+      }
+      /* .sparkle: brilhinhos (emojis de estrela) que explodem no palco ao
+         completar a rodada e no fim de jogo. O JavaScript sorteia posicao
+         e direcao (--dx/--dy); a animacao sparkleFly voa e some. */
+      .sparkle {
+        position: absolute; z-index: 9; pointer-events: none; line-height: 1;
+        animation: sparkleFly 0.95s ease-out forwards;
+      }
+      @keyframes sparkleFly {
+        0% { opacity: 1; transform: translate(0, 0) scale(0.6) rotate(0deg); }
+        100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.25) rotate(140deg); }
+      }
+      /* .shake: quando o jogador erra, o JavaScript adiciona esta classe ao
+         palco e o CENARIO inteiro treme para os lados (stageShake), como
+         impacto do jutsu que falhou. */
+      .stage.shake .scene { animation: stageShake 0.5s ease; }
+      @keyframes stageShake {
+        15%, 55% { transform: translateX(-6px); }
+        35%, 75% { transform: translateX(6px); }
+      }
+      /* .jutsu-banner: o nome do jutsu em letras grandes na parte de baixo
+         do palco (ex.: "RASENGAN!"). Comeca invisivel e deslocado; quando
+         um jutsu toca (classe play-* no palco), a animacao bannerIn faz o
+         nome entrar com um "pop" elastico. A cor do texto e do brilho e
+         definida pelo JavaScript conforme o jutsu. */
+      .jutsu-banner {
+        position: absolute; left: 0; right: 0; bottom: 3.5%; z-index: 10;
+        text-align: center; pointer-events: none;
+        font-family: "Fredoka", sans-serif; font-weight: 700;
+        font-size: clamp(1.5rem, 7.5vw, 2.1rem); letter-spacing: 0.04em;
+        opacity: 0; transform: translateY(14px) scale(0.8);
+      }
+      .stage[class*="play-"] .jutsu-banner {
+        animation: bannerIn 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) 0.12s forwards;
+      }
+      @keyframes bannerIn { to { opacity: 1; transform: translateY(0) scale(1); } }
+      /* .stage-caption: a legenda embaixo do palco que conta o que
+         aconteceu ("O Naruto soltou: Rasengan..."). O JavaScript atualiza
+         o texto a cada rodada. */
+      .stage-caption { margin: 10px auto 0; max-width: 340px; font-weight: 800; color: var(--ink-soft); font-size: 0.92rem; line-height: 1.45; }
+
+      /* ---------- camadas de jutsu (escondidas até tocar) ---------- */
+      /* ------------------------------------------------------------------
+         CAMADAS DOS JUTSUS
+         Cada jutsu tem sua propria camada (.j-rasengan, .j-chidori...) com
+         os desenhos do efeito, ocupando o palco inteiro e INVISIVEL
+         (opacity: 0). Quando o JavaScript coloca a classe play-<jutsu> no
+         palco, a regra abaixo acende SOMENTE a camada correspondente e as
+         animacoes internas dela comecam. Tirar a classe apaga tudo de uma
+         vez: e assim que clearJutsu() "limpa" o palco entre rodadas.
+         pointer-events: none garante que os efeitos nunca bloqueiem cliques.
+         ------------------------------------------------------------------ */
+      .jutsu { position: absolute; inset: 0; z-index: 5; opacity: 0; pointer-events: none; }
+      .stage.play-rasengan .j-rasengan,
+      .stage.play-chidori .j-chidori,
+      .stage.play-fogo .j-fogo,
+      .stage.play-agua .j-agua,
+      .stage.play-clones .j-clones,
+      .stage.play-invocacao .j-invocacao { opacity: 1; }
+
+      /* 🌀 Rasengan */
+      /* --- RASENGAN: a esfera de chakra ---
+         Posicao calculada com --naruto-w para ficar exatamente sobre a mao
+         direita erguida do Naruto. O degrade radial vai do branco (centro)
+         ao azul escuro (borda), e os box-shadows criam o brilho azul ao
+         redor. translate(-50%, 50%) centraliza a esfera no ponto calculado
+         (o 50% positivo em Y e porque a referencia e o bottom). */
+      .ras-sphere {
+        position: absolute; left: calc(50% + var(--naruto-w) * 0.33);
+        bottom: calc(4.5% + var(--naruto-w) * 0.68);
+        width: calc(var(--naruto-w) * 0.78); aspect-ratio: 1;
+        transform: translate(-50%, 50%);
+        border-radius: 50%;
+        background: radial-gradient(circle at 36% 34%, #ffffff 0%, #bdeaff 34%, #3fb9ff 66%, #1463d8 100%);
+        box-shadow: 0 0 55px 16px rgba(80, 190, 255, 0.8), 0 0 130px 44px rgba(60, 150, 255, 0.4);
+      }
+      /* Ao tocar: rasIn faz a esfera nascer pequena e crescer com elastico;
+         depois rasPulse mantem um pulsar continuo. Duas animacoes no mesmo
+         elemento: a segunda comeca apos 0.4s (quando a primeira termina). */
+      .stage.play-rasengan .ras-sphere { animation: rasIn 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) both, rasPulse 0.55s ease-in-out 0.4s infinite alternate; }
+      @keyframes rasIn { from { transform: translate(-50%, 50%) scale(0.15); } }
+      @keyframes rasPulse {
+        from { transform: translate(-50%, 50%) scale(1); }
+        to { transform: translate(-50%, 50%) scale(1.07); }
+      }
+      /* .ras-spiral: os redemoinhos brancos dentro da esfera. Um
+         conic-gradient desenha faixas em volta do centro (como fatias de
+         pizza) e a mascara radial (mask) recorta o miolo, deixando so um
+         anel de faixas. Girando rapido (spinFast), da a sensacao de chakra
+         rodopiando dentro da esfera. */
+      .ras-spiral {
+        position: absolute; inset: -4%; border-radius: 50%; mix-blend-mode: screen;
+        background: conic-gradient(from 0deg,
+          transparent 0deg, rgba(255,255,255,0.95) 42deg, transparent 95deg,
+          transparent 120deg, rgba(255,255,255,0.8) 162deg, transparent 215deg,
+          transparent 240deg, rgba(255,255,255,0.9) 282deg, transparent 335deg);
+        -webkit-mask: radial-gradient(circle, #000 0 62%, transparent 72%);
+                mask: radial-gradient(circle, #000 0 62%, transparent 72%);
+      }
+      .stage.play-rasengan .ras-spiral { animation: spinFast 0.45s linear infinite; }
+      @keyframes spinFast { to { transform: rotate(360deg); } }
+      /* .ras-orbit: anel tracejado maior que a esfera, girando no sentido
+         CONTRARIO (orbitSpin vai de 0 a -360 graus), com tres bolinhas de
+         luz orbitando. Camadas girando em sentidos opostos vendem bem a
+         ideia de energia girando. */
+      .ras-orbit {
+        position: absolute; left: calc(50% + var(--naruto-w) * 0.33);
+        bottom: calc(4.5% + var(--naruto-w) * 0.68);
+        width: calc(var(--naruto-w) * 1.04); aspect-ratio: 1;
+        transform: translate(-50%, 50%);
+        border: 3px dashed rgba(160, 225, 255, 0.75); border-radius: 50%;
+      }
+      .stage.play-rasengan .ras-orbit { animation: orbitSpin 1.1s linear infinite; }
+      @keyframes orbitSpin {
+        from { transform: translate(-50%, 50%) rotate(0deg); }
+        to { transform: translate(-50%, 50%) rotate(-360deg); }
+      }
+      .ras-orbit i {
+        position: absolute; width: 13px; height: 13px; border-radius: 50%;
+        background: #dff4ff; box-shadow: 0 0 14px 5px rgba(110, 205, 255, 0.9);
+      }
+      .ras-orbit i:nth-child(1) { top: -7px; left: calc(50% - 7px); }
+      .ras-orbit i:nth-child(2) { bottom: 6%; left: 4%; }
+      .ras-orbit i:nth-child(3) { bottom: 6%; right: 4%; }
+
+      /* ⚡ Chidori */
+      /* --- CHIDORI: nucleo eletrico ---
+         Bolinha de luz intensa na ponta do braco estendido do Naruto,
+         piscando muito rapido (chiFlicker a cada 0.12s com steps(2), que
+         corta a transicao em saltos secos, imitando eletricidade). */
+      .chi-core {
+        position: absolute; left: calc(50% + var(--naruto-w) * 0.46);
+        bottom: calc(4.5% + var(--naruto-w) * 0.44);
+        width: calc(var(--naruto-w) * 0.36); aspect-ratio: 1;
+        transform: translate(-50%, 50%); border-radius: 50%;
+        background: radial-gradient(circle, #ffffff 0%, #d8f4ff 40%, #6fd2ff 72%, rgba(60, 160, 255, 0) 100%);
+        box-shadow: 0 0 46px 18px rgba(120, 215, 255, 0.9);
+      }
+      .stage.play-chidori .chi-core { animation: chiFlicker 0.12s steps(2) infinite; }
+      @keyframes chiFlicker {
+        from { transform: translate(-50%, 50%) scale(1); opacity: 1; }
+        to { transform: translate(-50%, 50%) scale(1.22); opacity: 0.82; }
+      }
+      /* .chi-bolts: o SVG com os raios (linhas quebradas <polyline> desenhadas
+         no HTML) saindo do nucleo para todos os lados. O SVG e bem maior
+         que o nucleo e fica centrado nele. */
+      .chi-bolts {
+        position: absolute; left: calc(50% + var(--naruto-w) * 0.46);
+        bottom: calc(4.5% + var(--naruto-w) * 0.44);
+        width: calc(var(--naruto-w) * 2.35); aspect-ratio: 1;
+        transform: translate(-50%, 50%);
+      }
+      /* Cada raio: linha clara com brilho azul (drop-shadow duplo).
+         Comecam invisiveis; ao tocar o Chidori, a animacao boltFlicker faz
+         cada raio piscar em ritmo proprio (as regras nth-child mudam
+         duracao e atraso de alguns raios), imitando faiscas aleatorias. */
+      .chi-bolts polyline {
+        fill: none; stroke: #cfeeff; stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round;
+        filter: drop-shadow(0 0 6px #57c8ff) drop-shadow(0 0 14px rgba(70, 170, 255, 0.8));
+        opacity: 0;
+      }
+      .stage.play-chidori .chi-bolts polyline { animation: boltFlicker 0.5s steps(1) infinite; }
+      .stage.play-chidori .chi-bolts polyline:nth-child(2n) { animation-duration: 0.34s; animation-delay: 0.09s; }
+      .stage.play-chidori .chi-bolts polyline:nth-child(3n) { animation-duration: 0.62s; animation-delay: 0.17s; stroke-width: 2.2; }
+      @keyframes boltFlicker {
+        0%, 100% { opacity: 1; }
+        22% { opacity: 0.1; }
+        38% { opacity: 0.95; }
+        57% { opacity: 0.25; }
+        74% { opacity: 1; }
+      }
+
+      /* 🔥 Bola de Fogo */
+      /* --- BOLA DE FOGO: esfera flamejante ---
+         Fica acima da cabeca do Naruto (ele "sopra" para cima). Degrade
+         radial do amarelo quase branco (centro quente) ao vermelho escuro
+         (borda), com brilho laranja ao redor. fireGrow faz nascer pequena
+         e crescer; fireFlicker mantem a tremulacao tipica de chama. */
+      .fire-ball {
+        position: absolute; left: 50%;
+        bottom: calc(4.5% + var(--naruto-w) * 0.88);
+        width: calc(var(--naruto-w) * 1.14); aspect-ratio: 1;
+        transform: translate(-50%, 50%); border-radius: 50%;
+        background: radial-gradient(circle at 42% 38%, #fff8d6 0%, #ffd23e 30%, #ff8a1e 58%, #e83a1e 84%, #b31b2a 100%);
+        box-shadow: 0 0 60px 20px rgba(255, 130, 30, 0.75), 0 0 140px 50px rgba(255, 80, 20, 0.35);
+      }
+      .stage.play-fogo .fire-ball { animation: fireGrow 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both, fireFlicker 0.28s ease-in-out 0.5s infinite alternate; }
+      @keyframes fireGrow { from { transform: translate(-50%, 50%) scale(0.12); } }
+      @keyframes fireFlicker {
+        from { transform: translate(-50%, 50%) scale(1) rotate(-1.5deg); }
+        to { transform: translate(-50%, 50%) scale(1.06) rotate(1.5deg); }
+      }
+      /* .fire-tongues: as "linguas de fogo" ao redor da bola. Sao 8 formas
+         alongadas (os <i> no HTML) giradas de 45 em 45 graus em volta do
+         centro (transform-origin afastado) e o conjunto inteiro gira
+         devagar, como labaredas rodando. filter: blur suaviza as bordas. */
+      .fire-tongues { position: absolute; inset: -13%; }
+      .stage.play-fogo .fire-tongues { animation: spinFast 2.6s linear infinite; }
+      .fire-tongues i {
+        position: absolute; left: calc(50% - 11%); top: -4%; width: 22%; height: 34%;
+        border-radius: 50% 50% 50% 50% / 68% 68% 32% 32%;
+        background: linear-gradient(180deg, rgba(255, 190, 60, 0), #ff8a1e 55%, #e83a1e);
+        filter: blur(3px); transform-origin: 50% 158%;
+      }
+      /* .ember: fagulhas que sobem da bola de fogo. O JavaScript cria 16
+         delas em posicoes sorteadas; emberRise faz cada uma subir, encolher
+         e sumir, em ciclo continuo enquanto o jutsu toca. */
+      .ember {
+        position: absolute; border-radius: 50%; background: #ffb020;
+        box-shadow: 0 0 10px 3px rgba(255, 150, 40, 0.9); opacity: 0;
+      }
+      .stage.play-fogo .ember { animation: emberRise 1.3s ease-out infinite; }
+      @keyframes emberRise {
+        0% { opacity: 0; transform: translate(0, 0) scale(1); }
+        18% { opacity: 1; }
+        100% { opacity: 0; transform: translate(var(--dx), -150px) scale(0.35); }
+      }
+
+      /* 🐉 Dragão de Água */
+      /* --- DRAGAO DE AGUA: onda + dragao + respingos ---
+         .water-wave e a onda que sobe do chao do palco (waveUp): comeca
+         escondida embaixo (translateY(72%)), sobe, balanca e desce um
+         pouco, acompanhando a passagem do dragao. */
+      .water-wave {
+        position: absolute; left: -8%; right: -8%; bottom: 2%; height: 30%;
+        border-radius: 50% 50% 0 0;
+        background: linear-gradient(180deg, rgba(140, 225, 255, 0.85), rgba(30, 120, 220, 0.9));
+        transform: translateY(72%);
+      }
+      .stage.play-agua .water-wave { animation: waveUp 1.9s ease-in-out both; }
+      @keyframes waveUp {
+        0% { transform: translateY(78%); }
+        32% { transform: translateY(8%); }
+        62% { transform: translateY(22%); }
+        100% { transform: translateY(58%); }
+      }
+      /* .dragon: o emoji de dragao gigante que atravessa o palco.
+         filter: hue-rotate muda a cor do emoji para tons de azul/verde,
+         parecendo feito de agua, e o drop-shadow da o brilho azulado.
+         dragonSweep coreografa a travessia: entra pela esquerda embaixo,
+         sobe girando pelo centro e sai pela direita no alto. */
+      .dragon {
+        position: absolute; left: 50%; top: 30%; z-index: 2;
+        font-size: clamp(6rem, 30vw, 8.2rem); line-height: 1;
+        filter: hue-rotate(72deg) saturate(1.5) drop-shadow(0 10px 18px rgba(30, 140, 255, 0.75));
+        transform: translate(-230%, 46%) rotate(-10deg);
+      }
+      .stage.play-agua .dragon { animation: dragonSweep 1.95s ease-in-out both; }
+      @keyframes dragonSweep {
+        0% { transform: translate(-235%, 52%) rotate(-12deg) scale(0.85); }
+        38% { transform: translate(-72%, -16%) rotate(5deg) scale(1.08); }
+        58% { transform: translate(-28%, 4%) rotate(-3deg) scale(1.12); }
+        100% { transform: translate(140%, -34%) rotate(10deg) scale(0.95); }
+      }
+      /* .splash: gotinhas que pulam da onda. O JavaScript cria 14 em
+         posicoes sorteadas; splashJump faz cada uma saltar e cair em ciclo. */
+      .splash {
+        position: absolute; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+        background: radial-gradient(circle at 40% 30%, #ffffff, #7fd4ff 70%);
+        opacity: 0;
+      }
+      .stage.play-agua .splash { animation: splashJump 0.95s ease-out infinite; }
+      @keyframes splashJump {
+        0% { opacity: 0; transform: translateY(0) scale(0.6); }
+        25% { opacity: 1; }
+        60% { transform: translateY(-74px) scale(1); }
+        100% { opacity: 0; transform: translateY(6px) scale(0.8); }
+      }
+
+      /* 🥷 Clones das Sombras */
+      /* --- CLONES DAS SOMBRAS: mini-Narutos ---
+         Cada clone e uma copia menor do SVG do Naruto (o JavaScript injeta
+         o mesmo desenho), posicionada ao redor do Naruto original: dois
+         maiores embaixo e dois menores atras (c3/c4, largura menor).
+         Comecam invisiveis (opacity: 0). */
+      .clone {
+        position: absolute; z-index: 2; line-height: 1;
+        width: calc(var(--naruto-w) * 0.58);
+        filter: drop-shadow(0 6px 8px rgba(0, 0, 30, 0.45));
+        opacity: 0;
+      }
+      .clone.c3, .clone.c4 { width: calc(var(--naruto-w) * 0.46); }
+      /* .poof: a nuvem de fumaca atras de cada clone, que aparece grande e
+         se dissipa (poofOut) no instante em que o clone surge, igual ao
+         efeito classico de invocacao/clonagem. */
+      .clone .poof {
+        position: absolute; left: 50%; top: 55%; width: 130%; aspect-ratio: 1;
+        transform: translate(-50%, -50%) scale(0.3); border-radius: 50%;
+        background: radial-gradient(circle, rgba(255,255,255,0.95), rgba(220, 235, 255, 0.35) 62%, transparent 72%);
+        z-index: -1; opacity: 0;
+      }
+      /* Ao tocar: cada clone surge com um "pop" elastico (clonePop) e depois
+         fica flutuando (cloneBob). Os atrasos escalonados (c2 apos 0.22s,
+         c3 apos 0.44s, c4 apos 0.66s) fazem os clones aparecerem um de
+         cada vez, nao todos juntos. */
+      .stage.play-clones .clone { animation: clonePop 0.5s cubic-bezier(0.2, 1.7, 0.4, 1) both, cloneBob 1.5s ease-in-out infinite; }
+      .stage.play-clones .clone .poof { animation: poofOut 0.65s ease-out both; }
+      .stage.play-clones .clone.c2, .stage.play-clones .clone.c2 .poof { animation-delay: 0.22s, 0.22s; }
+      .stage.play-clones .clone.c3, .stage.play-clones .clone.c3 .poof { animation-delay: 0.44s, 0.44s; }
+      .stage.play-clones .clone.c4, .stage.play-clones .clone.c4 .poof { animation-delay: 0.66s, 0.66s; }
+      @keyframes clonePop {
+        0% { opacity: 0; transform: scale(0.2) translateY(26px); }
+        100% { opacity: 1; transform: scale(1) translateY(0); }
+      }
+      @keyframes cloneBob {
+        0%, 100% { margin-top: 0; }
+        50% { margin-top: -8px; }
+      }
+      @keyframes poofOut {
+        0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.35); }
+        100% { opacity: 0; transform: translate(-50%, -50%) scale(1.7); }
+      }
+
+      /* 🐸 Invocação */
+      /* --- INVOCACAO: circulo magico + sapo gigante ---
+         .summon-ring e o circulo de invocacao no chao: um anel tracejado
+         achatado (scaleY(0.3)) para parecer deitado no chao em perspectiva.
+         O ::before desenha um segundo anel dourado por dentro e .runes sao
+         os simbolos girando ao redor. ringIn faz o circulo abrir no chao. */
+      .summon-ring {
+        position: absolute; left: 50%; bottom: 4%; width: 78%; aspect-ratio: 1;
+        transform: translateX(-50%) scaleY(0.3); transform-origin: 50% 100%;
+        border: 4px dashed rgba(255, 120, 90, 0.95); border-radius: 50%;
+        box-shadow: 0 0 26px 6px rgba(255, 90, 60, 0.55), inset 0 0 26px rgba(255, 90, 60, 0.45);
+        opacity: 0;
+      }
+      .summon-ring::before {
+        content: ""; position: absolute; inset: 9%; border-radius: 50%;
+        border: 3px solid rgba(255, 214, 107, 0.9);
+      }
+      .summon-ring .runes {
+        position: absolute; inset: -3%; display: flex; align-items: center; justify-content: center;
+        color: #ffd66b; font-size: 1.5rem; letter-spacing: 0.55em; text-indent: 0.55em;
+        text-shadow: 0 0 12px rgba(255, 170, 40, 0.95);
+      }
+      .stage.play-invocacao .summon-ring { animation: ringIn 0.45s ease-out both; }
+      .stage.play-invocacao .summon-ring .runes { animation: spinFast 3.2s linear infinite; }
+      @keyframes ringIn {
+        from { opacity: 0; transform: translateX(-50%) scaleY(0.3) scale(0.4); }
+        to { opacity: 1; transform: translateX(-50%) scaleY(0.3) scale(1); }
+      }
+      /* .toad: o sapo gigante (emoji bem grande). Comeca escondido acima do
+         palco (translateY(-260%)) e, ao tocar a Invocacao, cai com
+         toadDrop: despenca, amassa ao bater no chao (scale achatado),
+         quica uma vez e assenta. O atraso de 0.38s espera o circulo abrir
+         e o Naruto pular, para tudo acontecer em sequencia. */
+      .toad {
+        position: absolute; left: 50%; bottom: 13%; z-index: 3; line-height: 1;
+        font-size: clamp(6.4rem, 32vw, 8.6rem);
+        filter: drop-shadow(0 12px 14px rgba(0, 0, 30, 0.5));
+        transform: translate(-50%, -260%);
+      }
+      .stage.play-invocacao .toad { animation: toadDrop 0.85s cubic-bezier(0.3, 1.35, 0.45, 1) 0.38s both; }
+      @keyframes toadDrop {
+        0% { transform: translate(-50%, -260%) scale(0.92); }
+        72% { transform: translate(-50%, 3%) scale(1.06, 0.9); }
+        88% { transform: translate(-50%, -3%) scale(0.97, 1.04); }
+        100% { transform: translate(-50%, 0) scale(1); }
+      }
+      /* No instante em que o sapo pousa (0.98s), o cenario inteiro treme
+         (landShake): o impacto da queda. E o mesmo truque do .shake do erro,
+         mas sincronizado com a coreografia da invocacao. */
+      .stage.play-invocacao .scene { animation: landShake 0.45s ease 0.98s; }
+      @keyframes landShake {
+        20% { transform: translateY(5px); }
+        45% { transform: translate(-4px, -2px); }
+        70% { transform: translate(4px, 1px); }
+      }
+      /* .dust: nuvens de poeira dos dois lados do sapo, que se expandem e
+         somem (dustOut) logo apos o pouso, reforcando o impacto. */
+      .dust {
+        position: absolute; bottom: 10%; width: 26%; aspect-ratio: 1; border-radius: 50%;
+        background: radial-gradient(circle, rgba(255,255,255,0.9), transparent 68%);
+        opacity: 0;
+      }
+      .stage.play-invocacao .dust { animation: dustOut 0.8s ease-out 0.98s both; }
+      @keyframes dustOut {
+        0% { opacity: 0.9; transform: scale(0.4); }
+        100% { opacity: 0; transform: scale(1.8) translateY(-14px); }
+      }
+
+      /* ---------- mensagem + progresso ---------- */
+      /* ------------------------------------------------------------------
+         MENSAGEM E PROGRESSO
+         .message e a caixa de texto que orienta o jogador o tempo todo
+         ("Observe os selos...", "Sua vez!", elogios...). O JavaScript troca
+         o texto com a funcao say(). min-height reserva altura para a caixa
+         nao ficar mudando de tamanho a cada mensagem.
+         ------------------------------------------------------------------ */
+      .message {
+        margin: 14px auto 0; max-width: 560px; text-align: center;
+        background: var(--msg-bg); border: 1.5px solid var(--line);
+        border-radius: 18px; padding: 12px 18px;
+        font-size: clamp(1.05rem, 4.4vw, 1.25rem); font-weight: 900; line-height: 1.35;
+        min-height: 3.4em; display: flex; align-items: center; justify-content: center;
+        backdrop-filter: blur(6px);
+      }
+      /* .dots: a fileira de pontinhos que mostra o tamanho da sequencia e o
+         progresso. O JavaScript recria os pontinhos a cada mudanca
+         (funcao paintDots). */
+      .dots {
+        display: flex; flex-wrap: wrap; gap: 7px; justify-content: center;
+        min-height: 16px; margin: 12px 0 2px; padding: 0 8px;
+      }
+      /* .dot: cada pontinho comeca vazado (so a borda dourada).
+         .filled = ja acertado (preenchido e brilhante).
+         .watching = selo sendo mostrado agora na fase de observar (laranja).
+         A transition suaviza a troca de estado. */
+      .dot {
+        width: 14px; height: 14px; border-radius: 50%;
+        border: 2px solid var(--gold); background: transparent;
+        transition: background 0.25s ease, transform 0.25s ease;
+      }
+      .dot.filled { background: var(--gold-soft); transform: scale(1.15); box-shadow: 0 0 10px rgba(255, 200, 60, 0.8); }
+      .dot.watching { background: var(--orange); border-color: var(--orange); transform: scale(1.2); }
+
+      /* ---------- selos ---------- */
+      /* ------------------------------------------------------------------
+         BOTOES DE SELO
+         .seals e a grade com os 6 botoes de selo: 3 colunas de largura
+         igual (repeat(3, 1fr)) e duas linhas. minmax(0, 1fr) impede que um
+         nome de jutsu comprido estoure a coluna no celular.
+         Os botoes em si sao criados pelo JavaScript a partir da lista SEALS.
+         ------------------------------------------------------------------ */
+      .seals {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: clamp(10px, 3vw, 18px);
+        max-width: 560px; margin: 14px auto 0;
+      }
+      /* .seal: cada botao de selo (emoji do animal + nome + nome do jutsu).
+         A borda usa --ring, a cor propria de cada selo, definida pelo
+         JavaScript. O box-shadow com deslocamento vertical (0 6px 0) cria o
+         efeito de botao "3D" que afunda ao apertar. min-height generoso
+         facilita tocar no celular; user-select: none evita selecionar o
+         texto ao tocar rapido varias vezes. */
+      .seal {
+        position: relative; border: 3px solid var(--ring);
+        background: var(--seal-bg); color: var(--ink);
+        border-radius: 24px; padding: 14px 6px 11px;
+        display: flex; flex-direction: column; align-items: center; gap: 1px;
+        box-shadow: 0 6px 0 var(--seal-shadow), 0 14px 24px rgba(0, 0, 0, 0.12);
+        transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease, opacity 0.2s ease;
+        min-height: 118px; touch-action: manipulation; user-select: none;
+      }
+      /* Dentro do selo: .emoji e o animal grande; .name e o nome do selo;
+         .jutsu-name e o nome do jutsu correspondente em letras menores.
+         pointer-events: none neles garante que o clique sempre caia no
+         botao inteiro, nunca num pedacinho interno. */
+      .seal .emoji { font-size: clamp(2.4rem, 11vw, 3.2rem); line-height: 1.12; pointer-events: none; }
+      .seal .name { font-family: "Fredoka", sans-serif; font-weight: 600; font-size: clamp(0.95rem, 4vw, 1.1rem); pointer-events: none; }
+      .seal .jutsu-name {
+        font-size: clamp(0.72rem, 3.2vw, 0.84rem); font-weight: 900; color: var(--ink-soft);
+        pointer-events: none; text-align: center; line-height: 1.18; max-width: 100%;
+      }
+      /* Selo desabilitado: o cursor volta ao normal. O JavaScript desabilita
+         os selos enquanto mostra a sequencia, para o jogador nao clicar
+         fora de hora. .seals.locked deixa todos um pouco transparentes
+         nessa fase, sinalizando "aguarde". */
+      .seal:disabled { cursor: default; }
+      .seals.locked .seal { opacity: 0.88; }
+      /* .flash: o destaque do selo quando ele e MOSTRADO na sequencia (ou
+         seja, "decore este"). O botao cresce, sobe, muda o fundo para a cor
+         clara do selo (--flash-bg) e ganha um brilho forte (--glow). */
+      .seal.flash {
+        transform: scale(1.1) translateY(-4px);
+        background: var(--flash-bg);
+        box-shadow: 0 0 0 4px var(--ring), 0 0 34px 6px var(--glow);
+        z-index: 3;
+      }
+      /* .good: pulso verde rapido quando o jogador acerta aquele selo. */
+      .seal.good { animation: goodPulse 0.34s ease; }
+      @keyframes goodPulse {
+        40% { transform: scale(1.08); box-shadow: 0 0 0 4px var(--success-bright), 0 0 30px 6px rgba(34, 163, 95, 0.65); }
+      }
+      /* .wrong: quando o jogador erra, o selo clicado treme para os lados
+         (wrongShake) e fica avermelhado. No tema escuro o fundo de erro e
+         um vermelho mais fechado, para nao ofuscar. */
+      .seal.wrong { animation: wrongShake 0.5s ease; background: #fde3e6; }
+      @media (prefers-color-scheme: dark) { .seal.wrong { background: #5c1d26; } }
+      @keyframes wrongShake {
+        15%, 55% { transform: translateX(-7px) rotate(-2deg); }
+        35%, 75% { transform: translateX(7px) rotate(2deg); }
+      }
+      /* :active e o instante do aperto: o selo encolhe um pouquinho
+         (scale(0.96)), dando a sensacao fisica de botao apertado.
+         O :not(:disabled) evita esse efeito nos selos bloqueados. */
+      .seal:not(:disabled):active { transform: scale(0.96); }
+
+      /* ---------- ações ---------- */
+      /* ------------------------------------------------------------------
+         BOTOES DE ACAO
+         .actions agrupa o botao principal ("Comecar o jutsu"), o link de
+         recomecar e o texto de instrucoes, tudo centralizado.
+         ------------------------------------------------------------------ */
+      .actions { text-align: center; margin-top: 22px; }
+      /* .main-btn: o botao principal laranja, grande e chamativo. O degrade
+         vertical + sombra dura embaixo (0 7px 0) dao o efeito 3D; ao
+         apertar (:active) ele desce 4px e a sombra encolhe, como um botao
+         de verdade sendo pressionado. min-width/min-height garantem alvo de
+         toque confortavel no celular. */
+      .main-btn {
+        font-family: "Fredoka", sans-serif; font-weight: 700;
+        font-size: clamp(1.2rem, 5.4vw, 1.45rem);
+        color: #fff; background: linear-gradient(180deg, #ff8a3d, var(--orange-deep));
+        border: 3px solid var(--gold-soft); border-radius: 999px;
+        padding: 15px 40px; min-height: 60px; min-width: min(320px, 88vw);
+        box-shadow: 0 7px 0 rgba(154, 52, 18, 0.55), 0 16px 30px rgba(242, 109, 29, 0.35);
+        transition: transform 0.13s ease, box-shadow 0.13s ease, opacity 0.2s ease;
+      }
+      .main-btn:not(:disabled):hover { transform: translateY(-2px); }
+      .main-btn:not(:disabled):active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(154, 52, 18, 0.55); }
+      .main-btn:disabled { opacity: 0.75; cursor: default; }
+      /* .restart-btn: o "Recomecar do zero", discreto (so texto sublinhado).
+         Comeca escondido (display: none) e so aparece durante a partida,
+         quando o JavaScript adiciona a classe .show. */
+      .restart-btn {
+        display: none; margin: 12px auto 0;
+        background: none; border: none; color: var(--ink-soft);
+        font-weight: 900; font-size: 0.95rem; text-decoration: underline;
+        text-underline-offset: 3px; padding: 10px 18px; min-height: 44px;
+      }
+      .restart-btn.show { display: block; }
+      /* .howto: o paragrafo que explica como jogar, mostrado antes da
+         primeira partida. O JavaScript o esconde ao comecar (classe
+         .hidden), para nao ocupar espaco durante o jogo. */
+      .howto {
+        max-width: 520px; margin: 16px auto 0; text-align: center;
+        color: var(--ink-soft); font-weight: 700; line-height: 1.55; font-size: 0.98rem;
+      }
+
+      /* ---------- fim de jogo ---------- */
+      /* ------------------------------------------------------------------
+         CARTAO DE FIM DE JOGO
+         .gameover comeca escondido (display: none). Ao errar o selo, o
+         JavaScript adiciona .show e o cartao entra com a animacao cardIn
+         (sobe e cresce com elastico), mostrando o resumo da partida e o
+         botao "Jogar de novo".
+         ------------------------------------------------------------------ */
+      .gameover {
+        display: none; max-width: 560px; margin: 22px auto 0; text-align: center;
+        background: var(--panel-solid); border: 2.5px solid var(--gold);
+        border-radius: 26px; padding: 24px 22px 26px;
+        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.18);
+      }
+      .gameover.show { display: block; animation: cardIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+      @keyframes cardIn { from { opacity: 0; transform: translateY(18px) scale(0.96); } }
+      /* Dentro do cartao: .big e a fileira de emojis decorativa; h2 e o
+         titulo conforme o desempenho; p sao os textos de resumo;
+         .closing e a mensagem final de incentivo, separada por uma linha
+         tracejada. */
+      .gameover .big { font-size: 2.6rem; line-height: 1.1; }
+      .gameover h2 {
+        font-family: "Fredoka", sans-serif; margin: 8px 0 6px;
+        font-size: clamp(1.45rem, 6vw, 1.9rem); line-height: 1.2;
+      }
+      .gameover p { margin: 6px 0; font-weight: 800; color: var(--ink-soft); line-height: 1.55; font-size: 1.02rem; }
+      .gameover .closing {
+        margin-top: 14px; padding-top: 14px; border-top: 2px dashed var(--line);
+        color: var(--ink); font-size: clamp(1.08rem, 4.6vw, 1.28rem); font-weight: 900;
+      }
+      .gameover .main-btn { margin-top: 18px; }
+
+      /* .hidden: classe utilitaria para esconder qualquer elemento.
+         O !important garante que ela vence outras regras de display.
+         O JavaScript usa para esconder as instrucoes e os botoes de acao
+         quando o cartao de fim de jogo aparece. */
+      .hidden { display: none !important; }
+
+      /* ------------------------------------------------------------------
+         AJUSTES PARA CELULAR (telas de ate 560px)
+         Encolhe espacamentos, fontes do placar e botoes para tudo caber sem
+         apertar. O placar vira uma linha so (flex-wrap: nowrap) e o palco
+         usa quase a largura toda da tela.
+         ------------------------------------------------------------------ */
+      @media (max-width: 560px) {
+        .wrap { padding-top: 12px; }
+        .scorebar { flex-wrap: nowrap; gap: 6px; margin-top: 12px; }
+        .stat { padding: 6px 11px; gap: 5px; }
+        .stat .label { font-size: 0.68rem; letter-spacing: 0.05em; }
+        .stat .value { font-size: 1.12rem; }
+        .sound-btn { width: 40px; height: 40px; flex: none; font-size: 1rem; }
+        .stage { width: min(320px, 92vw); }
+        .message { margin-top: 10px; min-height: 3em; padding: 10px 14px; }
+        .seal { min-height: 108px; padding: 10px 4px 8px; border-radius: 20px; }
+        .actions { margin-top: 18px; }
+      }
+
+      /* ------------------------------------------------------------------
+         ACESSIBILIDADE: MENOS MOVIMENTO
+         Se o jogador configurou o sistema para reduzir animacoes (por
+         desconforto com movimento, por exemplo), desligamos as animacoes
+         decorativas continuas (particulas, balanco do Naruto, piscar dos
+         olhos e das estrelas) e encurtamos drasticamente as animacoes dos
+         jutsus. O jogo continua funcionando igual, so fica mais calmo.
+         ------------------------------------------------------------------ */
+      @media (prefers-reduced-motion: reduce) {
+        .mote { animation: none; opacity: 0.4; }
+        .naruto, .eyes, .stars i { animation: none; }
+        .stage[class*="play-"] .aura { animation: none; opacity: 0.45; }
+        .arm, .head, .naruto svg { transition: none; }
+        .stage[class*="play-"] .jutsu *,
+        .stage.play-invocacao .scene,
+        .stage.shake .scene { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; }
+        .seal, .main-btn, .dot { transition: none; }
+      }
+    </style>
+  </head>
+  <!-- ============================ CORPO (<body>) ============================
+       Tudo que aparece na tela fica aqui dentro, nesta ordem:
+       particulas de fundo, titulo, placar, palco do jutsu, mensagem,
+       pontinhos de progresso, botoes de selo, cartao de fim de jogo e
+       botoes de acao. No final vem o bloco de script com a logica.
+       Repare que varios elementos comecam VAZIOS (palco, selos, pontinhos):
+       quem os preenche e o JavaScript, ao carregar a pagina. -->
+  <body>
+    <!-- Camada das particulas de chakra que sobem pelo fundo da pagina.
+         Comeca vazia: o JavaScript cria as particulazinhas dentro dela.
+         aria-hidden="true" esconde o enfeite dos leitores de tela. -->
+    <div class="chakra-field" id="chakraField" aria-hidden="true"></div>
+
+    <!-- <main> marca o conteudo principal da pagina (boa pratica de
+         acessibilidade e organizacao). A classe .wrap centraliza tudo. -->
+    <main class="wrap">
+      <!-- Cabecalho: titulo do jogo e subtitulo com o objetivo. -->
+      <header>
+        <h1>🍥 Projeto <span class="orange">Jutsu</span> 🥷</h1>
+        <p class="subtitle">Decore a sequência de selos, repita na mesma ordem e faça o Naruto soltar o jutsu do último selo!</p>
+      </header>
+
+      <!-- Placar: rodada atual, pontos, quantos jutsus ja foram soltados e o
+           botao de som. Os numeros comecam com valores iniciais e sao
+           atualizados pelo JavaScript pelos ids roundValue, scoreValue e
+           jutsusValue. aria-label descreve o bloco para leitores de tela. -->
+      <div class="scorebar" aria-label="Placar">
+        <div class="stat"><span class="label">Rodada</span><span class="value" id="roundValue">–</span></div>
+        <div class="stat"><span class="label">Pontos</span><span class="value" id="scoreValue">0</span></div>
+        <div class="stat"><span class="label">Jutsus</span><span class="value" id="jutsusValue">0</span></div>
+        <!-- Botao de som: alterna entre ligado (🔊) e desligado (🔇).
+             aria-pressed informa aos leitores de tela se esta "pressionado"
+             (som ligado) e o aria-label muda junto, via JavaScript. -->
+        <button class="sound-btn" id="soundBtn" type="button" aria-label="Desligar som" aria-pressed="true">🔊</button>
+      </div>
+
+      <!-- .layout: a grade que coloca palco e area dos selos lado a lado no
+           computador, e um em cima do outro no celular. -->
+      <div class="layout">
+        <!-- Coluna do palco: o cenario onde o Naruto solta os jutsus, mais a
+             legenda abaixo dele. <section> agrupa um assunto da pagina. -->
+        <section class="stage-zone" aria-label="Palco do jutsu">
+          <!-- O PALCO. E neste elemento que o JavaScript coloca as classes
+               play-rasengan / play-chidori / play-fogo / play-agua /
+               play-clones / play-invocacao para disparar cada jutsu, e a
+               classe shake para tremer o cenario quando o jogador erra. -->
+          <div class="stage" id="stage">
+            <!-- .scene: tudo do cenario fica aqui dentro, para poder tremer
+                 junto sem tremer a moldura do palco nem o nome do jutsu. -->
+            <div class="scene" id="scene">
+              <!-- Estrelas do ceu noturno: o JavaScript cria 42 pontinhos
+                   piscantes em posicoes sorteadas dentro desta camada. -->
+              <div class="stars" id="stars" aria-hidden="true"></div>
+              <!-- A lua no canto do palco (desenhada so com CSS). -->
+              <div class="moon" aria-hidden="true"></div>
+              <!-- Pinheiros ao fundo: um SVG simples com triangulos escuros
+                   (poligonos) formando a silhueta das arvores. viewBox define
+                   o sistema de coordenadas do desenho (400x110) e
+                   preserveAspectRatio="none" permite esticar para preencher
+                   a largura do palco sem sobrar espaco. -->
+              <svg class="pines" viewBox="0 0 400 110" preserveAspectRatio="none" aria-hidden="true">
+                <g fill="#0a2e33">
+                  <polygon points="8,110 34,34 60,110" />
+                  <polygon points="44,110 66,52 88,110" />
+                  <polygon points="316,110 340,40 364,110" />
+                  <polygon points="350,110 374,56 398,110" />
+                  <polygon points="86,110 102,66 118,110" />
+                  <polygon points="284,110 300,68 316,110" />
+                </g>
+              </svg>
+              <!-- Chao verde do campo de treino onde o Naruto fica em pe. -->
+              <div class="ground" aria-hidden="true"></div>
+              <!-- Aura de chakra: brilho colorido atras do Naruto durante o
+                   jutsu. A cor e trocada pelo JavaScript a cada jutsu. -->
+              <div class="aura" aria-hidden="true"></div>
+
+              <!-- Camada do RASENGAN: anel orbitando com bolinhas de luz +
+                   esfera de chakra com redemoinhos girando dentro.
+                   Fica invisivel ate o palco ganhar a classe play-rasengan. -->
+              <!-- 🌀 Rasengan -->
+              <div class="jutsu j-rasengan" aria-hidden="true">
+                <div class="ras-orbit"><i></i><i></i><i></i></div>
+                <div class="ras-sphere"><div class="ras-spiral"></div></div>
+              </div>
+
+              <!-- Camada do CHIDORI: SVG com os raios (cada <polyline> e uma
+                   linha quebrada saindo do centro, onde fica a mao do
+                   Naruto) + nucleo de luz piscante no meio. -->
+              <!-- ⚡ Chidori -->
+              <div class="jutsu j-chidori" aria-hidden="true">
+                <svg class="chi-bolts" viewBox="0 0 360 360" aria-hidden="true">
+                  <polyline points="180,180 150,138 168,124 128,78 142,64 104,28" />
+                  <polyline points="180,180 214,136 196,120 238,74 222,60 262,26" />
+                  <polyline points="180,180 118,170 132,152 74,140 88,124 26,116" />
+                  <polyline points="180,180 244,168 228,150 290,138 274,120 336,110" />
+                  <polyline points="180,180 146,216 164,228 124,268 140,282 104,320" />
+                  <polyline points="180,180 216,218 198,232 240,270 224,286 260,324" />
+                  <polyline points="180,180 178,124 194,112 186,64 202,50 198,22" />
+                  <polyline points="180,180 104,202 118,216 58,234 72,250 14,268" />
+                  <polyline points="180,180 258,204 242,218 304,236 288,252 348,270" />
+                </svg>
+                <div class="chi-core"></div>
+              </div>
+
+              <!-- Camada da BOLA DE FOGO: a esfera flamejante com 8 linguas
+                   de fogo ao redor (os <i> girados de 45 em 45 graus).
+                   As fagulhas que sobem sao criadas pelo JavaScript. -->
+              <!-- 🔥 Bola de Fogo -->
+              <div class="jutsu j-fogo" id="jFogo" aria-hidden="true">
+                <div class="fire-ball">
+                  <div class="fire-tongues">
+                    <i style="transform:rotate(0deg)"></i><i style="transform:rotate(45deg)"></i>
+                    <i style="transform:rotate(90deg)"></i><i style="transform:rotate(135deg)"></i>
+                    <i style="transform:rotate(180deg)"></i><i style="transform:rotate(225deg)"></i>
+                    <i style="transform:rotate(270deg)"></i><i style="transform:rotate(315deg)"></i>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Camada do DRAGAO DE AGUA: a onda que sobe do chao e o
+                   dragao que atravessa o palco. As gotinhas de respingo sao
+                   criadas pelo JavaScript. -->
+              <!-- 🐉 Dragão de Água -->
+              <div class="jutsu j-agua" id="jAgua" aria-hidden="true">
+                <div class="water-wave"></div>
+                <div class="dragon">🐉</div>
+              </div>
+
+              <!-- Camada dos CLONES DAS SOMBRAS: quatro mini-Narutos ao redor
+                   do original. Cada um tem uma nuvem de fumaca (.poof) e um
+                   espaco (.clone-art) onde o JavaScript injeta a copia do
+                   desenho do Naruto. As posicoes vem no style de cada um e
+                   os atrasos de aparicao estao no CSS (c2, c3, c4). -->
+              <!-- 🥷 Clones das Sombras: mini-Narutos -->
+              <div class="jutsu j-clones" aria-hidden="true">
+                <div class="clone c1" style="left:2%;bottom:9%"><span class="poof"></span><span class="clone-art"></span></div>
+                <div class="clone c2" style="right:2%;bottom:9%"><span class="poof"></span><span class="clone-art"></span></div>
+                <div class="clone c3" style="left:14%;bottom:33%"><span class="poof"></span><span class="clone-art"></span></div>
+                <div class="clone c4" style="right:14%;bottom:33%"><span class="poof"></span><span class="clone-art"></span></div>
+              </div>
+
+              <!-- Camada da INVOCACAO: circulo magico com simbolos girando no
+                   chao, nuvens de poeira dos lados e o sapo gigante que cai
+                   do alto do palco. -->
+              <!-- 🐸 Invocação -->
+              <div class="jutsu j-invocacao" aria-hidden="true">
+                <div class="summon-ring"><span class="runes">✦ ✦ ✦ ✦ ✦ ✦</span></div>
+                <div class="dust" style="left:8%"></div>
+                <div class="dust" style="right:8%"></div>
+                <div class="toad">🐸</div>
+              </div>
+
+              <!-- O NARUTO: comeca vazio; o JavaScript injeta aqui o SVG do
+                   personagem (funcao narutoSVG). As classes sign e dizzy,
+                   colocadas pelo JavaScript, mudam a pose dele. -->
+              <div class="naruto" id="naruto" aria-hidden="true"></div>
+            </div>
+            <!-- Banner com o nome do jutsu em letras grandes ("RASENGAN!"),
+                 preenchido e colorido pelo JavaScript a cada rodada certa.
+                 Fica FORA da .scene para nao tremer junto com o cenario. -->
+            <div class="jutsu-banner" id="jutsuBanner" aria-hidden="true"></div>
+          </div>
+          <!-- Legenda do palco: conta qual jutsu foi soltado e lembra a regra
+               do jogo. O JavaScript reescreve este texto a cada rodada. -->
+          <p class="stage-caption" id="stageCaption">Complete a sequência e o <strong>Naruto</strong> solta o jutsu do <strong>último selo</strong> no palco! 🍥</p>
+        </section>
+
+        <!-- Coluna do jogo em si: mensagem de orientacao, pontinhos de
+             progresso, botoes de selo, cartao de fim de jogo e acoes. -->
+        <section aria-label="Jogo dos selos">
+          <!-- Caixa de mensagem: o "narrador" do jogo. role="status" com
+               aria-live="polite" faz leitores de tela anunciarem cada nova
+               mensagem automaticamente, sem interromper o jogador. -->
+          <p class="message" id="message" role="status" aria-live="polite">Pronto para o jutsu? Toque em começar e observe os selos com atenção! 👀</p>
+          <!-- Pontinhos de progresso da sequencia (criados pelo JavaScript). -->
+          <div class="dots" id="dots" aria-hidden="true"></div>
+
+          <!-- Grade dos 6 botoes de selo. Comeca vazia e "travada" (classe
+               locked): o JavaScript cria os botoes a partir da lista SEALS e
+               so destrava quando chega a vez do jogador repetir a sequencia. -->
+          <div class="seals locked" id="seals"></div>
+
+          <!-- Cartao de fim de jogo: escondido no inicio; aparece quando o
+               jogador erra um selo, com titulo e resumo conforme o
+               desempenho, mensagem de incentivo e botao para jogar de novo. -->
+          <div class="gameover" id="gameover">
+            <div class="big" aria-hidden="true">🍥🥷🍥</div>
+            <h2 id="overTitle">Ops, o selo escapou!</h2>
+            <p id="overText"></p>
+            <p class="closing">Dattebayo, Francisco! 🍥<br />Continue treinando os selos — o próximo jutsu sai ainda mais forte. ✨</p>
+            <button class="main-btn" id="againBtn" type="button">↻ Jogar de novo</button>
+          </div>
+
+          <!-- Acoes: botao principal para comecar (o texto dele muda durante
+               a partida: "Observe...", "Sua vez!", nome do jutsu...), link
+               discreto para recomecar do zero e o paragrafo de instrucoes. -->
+          <div class="actions" id="actions">
+            <button class="main-btn" id="mainBtn" type="button">▶ Começar o jutsu</button>
+            <button class="restart-btn" id="restartBtn" type="button">Recomeçar do zero</button>
+            <p class="howto" id="howto">Como funciona: o jogo mostra os selos um por um — o Naruto faz o sinal de mão a cada um. Depois é sua vez de tocar neles <strong>na mesma ordem</strong>. Ao completar, o <strong>último selo</strong> decide o jutsu que o Naruto solta animado no palco — cada selo tem o seu! A cada rodada certa entra um selo novo na sequência. 🍥</p>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ========================== JAVASCRIPT ==========================
+         Toda a logica do jogo fica neste bloco de script, no final do corpo da pagina para
+         os elementos da pagina ja existirem quando o codigo rodar (assim ele
+         consegue encontra-los pelo id sem esperar evento de carregamento).
+         Resumo do fluxo: montar a tela (Naruto, particulas, botoes) ->
+         jogador comeca -> mostrar sequencia -> jogador repete -> acertou
+         tudo? solta o jutsu do ultimo selo e a sequencia cresce -> errou?
+         fim de jogo com o resumo da partida. -->
+    <script>
+      /* ------------------------------------------------------------------
+         IIFE (funcao que se executa sozinha): todo o codigo fica dentro
+         desta funcao anonima chamada imediatamente. Isso cria um escopo
+         fechado: as variaveis do jogo nao vazam para o escopo global da
+         pagina, evitando conflitos com outros scripts.
+         "use strict" ativa o modo estrito do JavaScript, que transforma
+         alguns erros silenciosos (como usar variavel nao declarada) em
+         erros visiveis, ajudando a encontrar bugs mais cedo.
+         ------------------------------------------------------------------ */
+      (function () {
+        "use strict";
+
+        /* ----------------------------------------------------------------
+           DADOS DOS SELOS E DOS JUTSUS
+           SEALS e a lista (array) com os 6 selos do jogo. Cada selo e um
+           objeto com tudo que o jogo precisa saber sobre ele:
+             id     -> identificador interno (sem acento, para usar em codigo)
+             emoji  -> animal mostrado no botao
+             name   -> nome exibido ("Rato", "Boi"...)
+             ring   -> cor da borda do botao e da bolinha de chakra do acerto
+             flash  -> cor de fundo do botao quando o selo e mostrado
+             glow   -> cor do brilho ao redor do botao mostrado
+             note   -> frequencia (em Hz) do som daquele selo; cada selo tem
+                       uma nota musical diferente, subindo como uma escala
+             jutsu  -> o jutsu que este selo solta quando e o ULTIMO da
+                       sequencia: id (vira a classe play-<id> no palco),
+                       nome, emoji e cor do banner/aura.
+           A Serpente tem um campo extra, article: "da", porque em portugues
+           se diz "selo DA Serpente" e nao "selo DO Serpente"; o codigo usa
+           isso ao montar textos e rotulos de acessibilidade.
+           Centralizar os dados assim facilita mudar cores, nomes e sons sem
+           mexer na logica do jogo.
+           ---------------------------------------------------------------- */
+        var SEALS = [
+          { id: "rato",     emoji: "🐭", name: "Rato",     ring: "#8b9dc3", flash: "#e3e9f7", glow: "rgba(139,157,195,.75)", note: 523.25,
+            jutsu: { id: "rasengan",  name: "Rasengan",          emoji: "🌀", color: "#aee6ff" } },
+          { id: "boi",      emoji: "🐂", name: "Boi",      ring: "#b07a45", flash: "#f6e8da", glow: "rgba(176,122,69,.75)",  note: 587.33,
+            jutsu: { id: "chidori",   name: "Chidori",           emoji: "⚡", color: "#cfeeff" } },
+          { id: "tigre",    emoji: "🐯", name: "Tigre",    ring: "#f08c1e", flash: "#fdeed3", glow: "rgba(240,140,30,.8)",   note: 659.25,
+            jutsu: { id: "fogo",      name: "Bola de Fogo",      emoji: "🔥", color: "#ffb020" } },
+          { id: "coelho",   emoji: "🐰", name: "Coelho",   ring: "#ef7fae", flash: "#fde6f0", glow: "rgba(239,127,174,.8)",  note: 783.99,
+            jutsu: { id: "agua",      name: "Dragão de Água",    emoji: "🐉", color: "#7fd4ff" } },
+          { id: "dragao",   emoji: "🐉", name: "Dragão",   ring: "#22a35f", flash: "#dcf5e6", glow: "rgba(34,163,95,.8)",    note: 880.0,
+            jutsu: { id: "clones",    name: "Clones das Sombras", emoji: "🥷", color: "#ffd66b" } },
+          { id: "serpente", emoji: "🐍", name: "Serpente", article: "da", ring: "#7c5cd6", flash: "#eae3fb", glow: "rgba(124,92,214,.8)",   note: 1046.5,
+            jutsu: { id: "invocacao", name: "Invocação",         emoji: "🐸", color: "#ffb59a" } }
+        ];
+
+        /* PRAISE: frases de elogio sorteadas a cada rodada completada.
+           WATCH: frases da fase de observar a sequencia. Sortear a frase
+           (funcao pick) deixa o jogo menos repetitivo. */
+        var PRAISE = [
+          "Isso! O chakra explodiu de alegria! ✨",
+          "Dattebayo! O Naruto mandou bem demais! 🍥",
+          "Perfeito! A Vila da Folha inteira aplaudiu! 🍃",
+          "Mandou bem, ninja! 🥷",
+          "Que jutsu lindo! O campo de treino tremeu! 💥",
+          "Uau! Isso merece um lámen de comemoração! 🍜",
+          "Sequência dominada, mestre dos selos! 🌟"
+        ];
+        /* (ver comentario acima: frases da fase de observar) */
+        var WATCH = [
+          "Observe os selos… 👀",
+          "Olhos bem abertos, ninja! 👀",
+          "Guarde cada selo na memória… 🧠",
+          "A sequência vai passar… 👀"
+        ];
+
+        /* Atalho $: em vez de escrever document.getElementById("...") toda
+           vez, usamos $("..."). Logo abaixo guardamos em variaveis todos os
+           elementos da pagina que o jogo manipula (botoes, placar, palco,
+           Naruto, banner...). Buscar uma vez so e guardar e mais rapido e
+           deixa o resto do codigo mais limpo. */
+        var $ = function (id) { return document.getElementById(id); };
+        var sealsEl = $("seals"), messageEl = $("message"), dotsEl = $("dots");
+        var roundEl = $("roundValue"), scoreEl = $("scoreValue"), jutsusEl = $("jutsusValue");
+        var mainBtn = $("mainBtn"), againBtn = $("againBtn"), restartBtn = $("restartBtn");
+        var gameoverEl = $("gameover"), overTitle = $("overTitle"), overText = $("overText");
+        var stageEl = $("stage"), sceneEl = $("scene"), narutoEl = $("naruto");
+        var bannerEl = $("jutsuBanner"), stageCaption = $("stageCaption");
+        var soundBtn = $("soundBtn"), howtoEl = $("howto"), actionsEl = $("actions");
+
+        /* ---------- Naruto desenhado em SVG (personagem + clones) ---------- */
+        /* ----------------------------------------------------------------
+           O DESENHO DO NARUTO EM SVG
+           narutoSVG() devolve, como texto, o desenho vetorial completo do
+           personagem. SVG e um desenho feito de formas (circulos, retangulos,
+           caminhos) com coordenadas: nao perde qualidade ao ampliar e pode
+           ser animado por CSS (bracos, cabeca e olhos tem classes proprias).
+           A tela de desenho (viewBox) vai de 0 a 200 de largura e 0 a 220 de
+           altura. O desenho e montado de tras para frente: pernas, jaqueta,
+           cabeca e, por ultimo, os bracos (para ficarem na frente do corpo).
+           A mesma funcao e reutilizada para o Naruto principal e para os
+           quatro clones, garantindo que todos tenham o mesmo desenho.
+           ---------------------------------------------------------------- */
+        function narutoSVG() {
+          return (
+            '<svg viewBox="0 0 200 220" aria-hidden="true" focusable="false">' +
+            /* Pernas da calca laranja, faixa branca numa delas e as sandalias
+               azuis com os dedos aparecendo (retangulos cor de pele). */
+            /* pernas e sandálias */
+            '<rect x="70" y="156" width="26" height="40" rx="7" fill="#f26d1d"/>' +
+            '<rect x="104" y="156" width="26" height="40" rx="7" fill="#e85d10"/>' +
+            '<rect x="104" y="178" width="26" height="11" fill="#f4f6f8"/>' +
+            '<rect x="62" y="193" width="40" height="15" rx="7" fill="#1d4b8f"/>' +
+            '<rect x="98" y="193" width="40" height="15" rx="7" fill="#1d4b8f"/>' +
+            '<rect x="66" y="193" width="32" height="6" rx="3" fill="#ffd9ae"/>' +
+            '<rect x="102" y="193" width="32" height="6" rx="3" fill="#ffd9ae"/>' +
+            /* Jaqueta laranja com faixa azul embaixo, ziper no meio, espiral
+               vermelha no peito e os ombros azuis (circulos onde os bracos
+               se encaixam). */
+            /* jaqueta laranja */
+            '<path d="M60 120 Q100 108 140 120 L148 166 Q100 180 52 166 Z" fill="#ff7a1a"/>' +
+            '<path d="M53 152 Q100 166 147 152 L148 164 Q100 178 52 164 Z" fill="#2456a6"/>' +
+            '<path d="M100 130 V156" stroke="#d35400" stroke-width="4" stroke-linecap="round"/>' +
+            '<circle cx="76" cy="140" r="6.5" fill="none" stroke="#d92b3a" stroke-width="3"/>' +
+            '<circle cx="76" cy="140" r="1.8" fill="#d92b3a"/>' +
+            '<circle cx="60" cy="124" r="15" fill="#2456a6"/>' +
+            '<circle cx="140" cy="124" r="15" fill="#2456a6"/>' +
+            /* Cabeca (grupo .head, que inclina conforme o jutsu): orelhas,
+               cabelo loiro espetado (caminho em zigue-zague), as fitas azuis
+               da bandana voando atras, o rosto, mechas laterais, bochechas
+               rosadas, as marquinhas de "bigode" nas bochechas, boca aberta
+               sorrindo com dentes e lingua, e o nariz. */
+            /* cabeça */
+            '<g class="head">' +
+            '<circle cx="55" cy="86" r="10" fill="#ffd9ae"/>' +
+            '<circle cx="145" cy="86" r="10" fill="#ffd9ae"/>' +
+            '<path d="M100 4 L110 24 L130 8 L134 30 L154 18 L152 40 L172 36 L160 56 L178 62 L160 76 L172 92 L150 92 L154 110 L134 100 L128 118 L112 104 L100 120 L88 104 L72 118 L66 100 L46 110 L50 92 L28 92 L40 76 L22 62 L40 56 L28 36 L48 40 L46 18 L66 30 L70 8 L90 24 Z" fill="#ffcf3d" stroke="#e09a00" stroke-width="3" stroke-linejoin="round"/>' +
+            '<path d="M142 56 Q168 62 172 92 Q160 84 150 88 Q156 70 142 66 Z" fill="#2456a6"/>' +
+            '<path d="M140 66 Q158 78 156 104 Q146 92 138 94 Q144 80 136 72 Z" fill="#1d4b8f"/>' +
+            '<ellipse cx="100" cy="84" rx="45" ry="41" fill="#ffd9ae"/>' +
+            '<path d="M56 60 L46 98 L64 86 Z" fill="#ffcf3d"/>' +
+            '<path d="M144 60 L154 98 L136 86 Z" fill="#ffcf3d"/>' +
+            '<ellipse cx="70" cy="104" rx="8" ry="5" fill="#ffb59a" opacity="0.55"/>' +
+            '<ellipse cx="130" cy="104" rx="8" ry="5" fill="#ffb59a" opacity="0.55"/>' +
+            '<g stroke="#c98a5a" stroke-width="2.4" stroke-linecap="round">' +
+            '<path d="M64 94 L78 96"/><path d="M63 102 L77 102"/><path d="M65 110 L78 108"/>' +
+            '<path d="M136 94 L122 96"/><path d="M137 102 L123 102"/><path d="M135 110 L122 108"/>' +
+            "</g>" +
+            '<path d="M84 105 Q100 123 116 105 Q100 111 84 105 Z" fill="#8a3324"/>' +
+            '<path d="M87 106 Q100 111 113 106 L111 110 Q100 114 89 110 Z" fill="#ffffff"/>' +
+            '<path d="M92 114 Q100 119 108 114 Q100 117 92 114 Z" fill="#ff8fa3"/>' +
+            '<path d="M100 95 q3 3 0 6" fill="none" stroke="#d99a63" stroke-width="2.2" stroke-linecap="round"/>' +
+            /* Olhos normais (grupo .eyes): parte branca, iris azul, pupila e
+               brilhinho. O CSS faz este grupo piscar de tempos em tempos. */
+            '<g class="eyes">' +
+            '<ellipse cx="83" cy="88" rx="7" ry="10" fill="#ffffff"/>' +
+            '<ellipse cx="117" cy="88" rx="7" ry="10" fill="#ffffff"/>' +
+            '<circle cx="83" cy="90" r="4.6" fill="#2b7de0"/>' +
+            '<circle cx="117" cy="90" r="4.6" fill="#2b7de0"/>' +
+            '<circle cx="83" cy="90" r="2.1" fill="#14202e"/>' +
+            '<circle cx="117" cy="90" r="2.1" fill="#14202e"/>' +
+            '<circle cx="84.6" cy="87.6" r="1.3" fill="#ffffff"/>' +
+            '<circle cx="118.6" cy="87.6" r="1.3" fill="#ffffff"/>' +
+            "</g>" +
+            /* Olhos de tonto (><), escondidos ate o jogador errar: duas
+               linhas em forma de "maior que"/"menor que" apertando os olhos. */
+            '<g class="eyes-dizzy" fill="none" stroke="#173d2c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M76 81 L90 88 L76 95"/><path d="M124 81 L110 88 L124 95"/>' +
+            "</g>" +
+            '<path d="M73 72 L93 77" stroke="#c47f02" stroke-width="4.5" stroke-linecap="round"/>' +
+            '<path d="M127 72 L107 77" stroke="#c47f02" stroke-width="4.5" stroke-linecap="round"/>' +
+            /* Bandana azul levemente torta (rotate(-2)) com a placa de metal
+               prateada, a espiral da Vila da Folha gravada no centro e os
+               dois rebites nas pontas da placa. Desenhada por cima do cabelo
+               e da testa, como no personagem. */
+            /* bandana com placa de metal e espiral */
+            '<g transform="rotate(-2 100 60)">' +
+            '<rect x="54" y="50" width="92" height="21" rx="10" fill="#2456a6"/>' +
+            '<rect x="75" y="53" width="50" height="15" rx="5" fill="#d7e0ea" stroke="#93a7bb" stroke-width="2"/>' +
+            '<circle cx="100" cy="60.5" r="5" fill="none" stroke="#5b7186" stroke-width="2.2"/>' +
+            '<path d="M100 60.5 q4 -1.5 3 2.5 q-1 3.5 -4.5 2" fill="none" stroke="#5b7186" stroke-width="2" stroke-linecap="round"/>' +
+            '<circle cx="80" cy="60.5" r="1.6" fill="#93a7bb"/>' +
+            '<circle cx="120" cy="60.5" r="1.6" fill="#93a7bb"/>' +
+            "</g>" +
+            "</g>" +
+            /* Bracos (grupos .arm-l e .arm-r): manga laranja, punho azul e
+               mao cor de pele. Eles sao desenhados por ultimo para ficarem
+               na frente do corpo, e o CSS gira cada grupo em torno do ombro
+               para montar as poses de cada jutsu (mao erguida no Rasengan,
+               maos juntas no selo, bracos para cima no Dragao de Agua...). */
+            /* braços (giram no ombro conforme o jutsu) */
+            '<g class="arm arm-l">' +
+            '<path d="M68 116 L42 150 Q35 160 44 167 L57 171 Q66 172 68 161 L73 130 Z" fill="#ff7a1a"/>' +
+            '<path d="M47 152 L68 158 L66 166 L45 160 Z" fill="#2456a6"/>' +
+            '<circle cx="57" cy="163" r="5" fill="#ffd9ae"/>' +
+            '<circle cx="47" cy="171" r="11" fill="#ffd9ae"/>' +
+            "</g>" +
+            '<g class="arm arm-r">' +
+            '<path d="M132 116 L158 150 Q165 160 156 167 L143 171 Q134 172 132 161 L127 130 Z" fill="#ff7a1a"/>' +
+            '<path d="M153 152 L132 158 L134 166 L155 160 Z" fill="#2456a6"/>' +
+            '<circle cx="143" cy="163" r="5" fill="#ffd9ae"/>' +
+            '<circle cx="153" cy="171" r="11" fill="#ffd9ae"/>' +
+            "</g>" +
+            "</svg>"
+          );
+        }
+        /* Coloca o desenho dentro do palco e injeta a mesma arte em cada
+           clone (.clone-art). innerHTML interpreta o texto como HTML/SVG de
+           verdade. querySelectorAll encontra todos os clones de uma vez. */
+        narutoEl.innerHTML = narutoSVG();
+        var cloneArts = document.querySelectorAll(".clone-art");
+        for (var ca = 0; ca < cloneArts.length; ca++) cloneArts[ca].innerHTML = narutoSVG();
+
+        /* ---------- partículas de chakra ---------- */
+        /* ----------------------------------------------------------------
+           PARTICULAS DE CHAKRA DO FUNDO
+           Cria 46 particulazinhas brilhantes em posicoes, tamanhos, cores e
+           velocidades sorteados. Cada uma sobe pela tela com a animacao CSS
+           "rise", em ciclo infinito. O atraso negativo (animationDelay com
+           sinal de menos) faz a animacao ja comecar "no meio", para as
+           particulas nao subirem todas juntas desde o rodape.
+           DocumentFragment: monta tudo fora da tela e insere de uma vez so,
+           o que e mais eficiente do que adicionar elemento por elemento.
+           ---------------------------------------------------------------- */
+        (function makeChakra() {
+          var box = $("chakraField"), frag = document.createDocumentFragment();
+          var colors = ["#ffd66b", "#ff8a3d", "#7fd4ff", "#aee6ff"];
+          for (var i = 0; i < 46; i++) {
+            var f = document.createElement("span");
+            var size = 3 + Math.random() * 6;
+            f.className = "mote";
+            f.style.setProperty("--mote", colors[i % colors.length]);
+            f.style.left = (Math.random() * 100) + "vw";
+            f.style.width = size + "px";
+            f.style.height = size + "px";
+            f.style.opacity = (0.3 + Math.random() * 0.5).toFixed(2);
+            f.style.setProperty("--sway", (Math.random() * 70 - 35).toFixed(0) + "px");
+            f.style.animationDuration = (7 + Math.random() * 9).toFixed(1) + "s";
+            f.style.animationDelay = (-Math.random() * 14).toFixed(1) + "s";
+            frag.appendChild(f);
+          }
+          box.appendChild(frag);
+        })();
+
+        /* ---------- estrelas + partículas dos jutsus ---------- */
+        /* ----------------------------------------------------------------
+           DETALHES DO PALCO: estrelas, fagulhas e respingos
+           Cria de uma vez os elementos decorativos sorteados:
+             - 42 estrelas piscantes no ceu do palco;
+             - 16 fagulhas (.ember) dentro da camada da Bola de Fogo;
+             - 14 gotinhas (.splash) dentro da camada do Dragao de Agua.
+           As animacoes sao do CSS; aqui so sorteamos posicao, tamanho e
+           atraso, para o efeito parecer natural e nao repetido.
+           ---------------------------------------------------------------- */
+        (function makeStageBits() {
+          var stars = $("stars"), frag = document.createDocumentFragment();
+          for (var i = 0; i < 42; i++) {
+            var s = document.createElement("i");
+            var size = 1.5 + Math.random() * 2.4;
+            s.style.left = (Math.random() * 98) + "%";
+            s.style.top = (Math.random() * 52) + "%";
+            s.style.width = size + "px";
+            s.style.height = size + "px";
+            s.style.animationDelay = (Math.random() * 2.4).toFixed(2) + "s";
+            frag.appendChild(s);
+          }
+          stars.appendChild(frag);
+
+          var fogo = $("jFogo");
+          for (var e = 0; e < 16; e++) {
+            var ember = document.createElement("span");
+            var es = 4 + Math.random() * 6;
+            ember.className = "ember";
+            ember.style.left = (24 + Math.random() * 52) + "%";
+            ember.style.top = (44 + Math.random() * 22) + "%";
+            ember.style.width = es + "px";
+            ember.style.height = es + "px";
+            ember.style.setProperty("--dx", (Math.random() * 90 - 45).toFixed(0) + "px");
+            ember.style.animationDelay = (Math.random() * 1.3).toFixed(2) + "s";
+            fogo.appendChild(ember);
+          }
+
+          var agua = $("jAgua");
+          for (var d = 0; d < 14; d++) {
+            var drop = document.createElement("span");
+            var ds = 7 + Math.random() * 10;
+            drop.className = "splash";
+            drop.style.left = (6 + Math.random() * 88) + "%";
+            drop.style.bottom = (8 + Math.random() * 10) + "%";
+            drop.style.width = ds + "px";
+            drop.style.height = (ds * 1.25) + "px";
+            drop.style.animationDelay = (Math.random() * 0.95).toFixed(2) + "s";
+            agua.appendChild(drop);
+          }
+        })();
+
+        /* ---------- botões de selo ---------- */
+        /* ----------------------------------------------------------------
+           CRIACAO DOS BOTOES DE SELO
+           map() transforma cada item da lista SEALS em um botao de verdade,
+           na mesma ordem. Para cada selo: cria o <button>, aplica as cores
+           proprias dele nas variaveis CSS (--ring, --flash-bg, --glow),
+           monta o conteudo (emoji + nome + nome do jutsu), define o rotulo
+           de acessibilidade e liga o clique a funcao onSealTap(i), passando
+           o INDICE do selo. E esse indice que a logica usa para comparar com
+           a sequencia. Os botoes comecam desabilitados: so liberam na vez
+           do jogador. O resultado (sealBtns) guarda os 6 botoes criados.
+           ---------------------------------------------------------------- */
+        var sealBtns = SEALS.map(function (seal, i) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "seal";
+          btn.disabled = true;
+          btn.style.setProperty("--ring", seal.ring);
+          btn.style.setProperty("--flash-bg", seal.flash);
+          btn.style.setProperty("--glow", seal.glow);
+          btn.setAttribute("aria-label",
+            "Selo " + (seal.article || "do") + " " + seal.name + ", jutsu " + seal.jutsu.name);
+          btn.innerHTML =
+            '<span class="emoji" aria-hidden="true">' + seal.emoji + "</span>" +
+            '<span class="name">' + seal.name + "</span>" +
+            '<span class="jutsu-name" aria-hidden="true">' + seal.jutsu.emoji + " " + seal.jutsu.name + "</span>";
+          btn.addEventListener("click", function () { onSealTap(i); });
+          sealsEl.appendChild(btn);
+          return btn;
+        });
+
+        /* ---------- som ---------- */
+        /* ----------------------------------------------------------------
+           SOM (Web Audio API, sem nenhum arquivo de audio)
+           Todos os sons do jogo sao gerados na hora por osciladores: um
+           oscilador e como um "apito eletronico" cuja frequencia (nota),
+           formato da onda (timbre) e volume controlamos por codigo.
+           audioCtx guarda o contexto de audio (criado so no primeiro uso,
+           porque navegadores exigem um gesto do usuario antes de tocar som).
+           soundOn e o interruptor ligado/desligado do botao de som.
+           ---------------------------------------------------------------- */
+        var audioCtx = null, soundOn = true;
+        /* ctx(): devolve o contexto de audio, criando na primeira vez.
+           Se ele estiver "suspenso" (politica dos navegadores para nao tocar
+           som sozinho), resume() o acorda. webkitAudioContext e o nome antigo
+           no Safari, mantido por compatibilidade. */
+        function ctx() {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          return audioCtx;
+        }
+        /* tone(): toca UMA nota.
+           Parametros: freq = frequencia em Hz (a altura da nota);
+           dur = duracao em segundos; type = timbre da onda (sine = suave,
+           triangle = um pouco mais encorpado, square/sawtooth = mais
+           "eletronicos"); vol = volume; delay = atraso para comecar.
+           O volume sobe rapidinho e desce ate quase zero (envelope), para a
+           nota nao comecar nem terminar com um "clique" seco. O try/catch
+           garante que, se o audio falhar em algum navegador, o jogo continua
+           normalmente, apenas sem som. */
+        function tone(freq, dur, type, vol, delay) {
+          if (!soundOn) return;
+          try {
+            var ac = ctx(), t0 = ac.currentTime + (delay || 0);
+            var osc = ac.createOscillator(), gain = ac.createGain();
+            osc.type = type || "sine";
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.exponentialRampToValueAtTime(vol || 0.16, t0 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + (dur || 0.32));
+            osc.connect(gain).connect(ac.destination);
+            osc.start(t0); osc.stop(t0 + (dur || 0.32) + 0.05);
+          } catch (e) { /* sem som, sem problema */ }
+        }
+        /* sweep(): como o tone(), mas a frequencia DESLIZA de um valor a
+           outro durante o som (ex.: de 320Hz ate 1250Hz). E o efeito de
+           "carregando energia" usado nos jutsus: subindo no Rasengan,
+           descendo na Bola de Fogo e na Invocacao. Math.max(30, to) evita
+           frequencia zero ou negativa, que a API nao aceita. */
+        function sweep(from, to, dur, type, vol, delay) {
+          if (!soundOn) return;
+          try {
+            var ac = ctx(), t0 = ac.currentTime + (delay || 0);
+            var osc = ac.createOscillator(), gain = ac.createGain();
+            osc.type = type || "sine";
+            osc.frequency.setValueAtTime(from, t0);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(30, to), t0 + dur);
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.exponentialRampToValueAtTime(vol || 0.15, t0 + 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+            osc.connect(gain).connect(ac.destination);
+            osc.start(t0); osc.stop(t0 + dur + 0.05);
+          } catch (e) { /* sem som, sem problema */ }
+        }
+        /* jutsuSound(id): a "assinatura sonora" de cada jutsu, combinando
+           tones e sweeps com atrasos para casar com a animacao visual:
+             rasengan  -> giro subindo de energia + brilho no final;
+             chidori   -> 16 faiscas agudas sorteadas + zumbido eletrico;
+             fogo      -> rugido grave descendo, como chama soprada;
+             agua      -> arpejo subindo (notas em sequencia), clima aquatico;
+             clones    -> quatro "pufs" nos mesmos instantes em que cada
+                          clone aparece na tela (0s, 0.22s, 0.44s, 0.66s);
+             invocacao -> queda assobiando + impacto grave do sapo pousando
+                          (aos 0.98s, junto com o tremor do cenario). */
+        function jutsuSound(id) {
+          if (id === "rasengan") {
+            sweep(320, 1250, 0.85, "sine", 0.16);
+            sweep(640, 1900, 0.85, "triangle", 0.07, 0.08);
+            tone(1568, 0.5, "triangle", 0.12, 0.8);
+          } else if (id === "chidori") {
+            for (var i = 0; i < 16; i++) {
+              tone(1800 + Math.random() * 2600, 0.05, "square", 0.045, i * 0.055);
+            }
+            sweep(2400, 900, 0.5, "sawtooth", 0.05, 0.1);
+            tone(2093, 0.45, "triangle", 0.12, 0.85);
+          } else if (id === "fogo") {
+            sweep(520, 90, 0.9, "sawtooth", 0.1);
+            sweep(300, 60, 1.0, "triangle", 0.14, 0.05);
+            tone(1046.5, 0.45, "triangle", 0.11, 0.85);
+          } else if (id === "agua") {
+            [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach(function (f, i) {
+              tone(f, 0.42, "sine", 0.14, i * 0.13);
+            });
+            sweep(900, 420, 0.7, "sine", 0.06, 0.55);
+          } else if (id === "clones") {
+            [0, 0.22, 0.44, 0.66].forEach(function (d) {
+              sweep(760, 240, 0.18, "sine", 0.13, d);
+            });
+            tone(1318.5, 0.45, "triangle", 0.12, 0.9);
+          } else if (id === "invocacao") {
+            sweep(420, 70, 0.55, "sine", 0.1, 0.38);
+            tone(82, 0.7, "sine", 0.24, 0.98);
+            sweep(220, 55, 0.6, "triangle", 0.16, 0.98);
+            tone(880, 0.4, "triangle", 0.1, 1.25);
+          }
+        }
+        /* Botao de som: inverte soundOn, troca o emoji e atualiza os
+           atributos de acessibilidade. Se acabou de ligar, toca uma notinha
+           de confirmacao para o jogador ouvir que voltou. */
+        soundBtn.addEventListener("click", function () {
+          soundOn = !soundOn;
+          soundBtn.textContent = soundOn ? "🔊" : "🔇";
+          soundBtn.setAttribute("aria-pressed", String(soundOn));
+          soundBtn.setAttribute("aria-label", soundOn ? "Desligar som" : "Ligar som");
+          if (soundOn) tone(880, 0.25, "triangle", 0.12);
+        });
+
+        /* ---------- estado ---------- */
+        /* ----------------------------------------------------------------
+           ESTADO DO JOGO
+           state guarda em que fase o jogo esta, como uma maquina de estados:
+             idle    -> parado, esperando comecar;
+             showing -> mostrando a sequencia (botoes travados);
+             input   -> vez do jogador repetir (botoes liberados);
+             between -> pausa entre rodadas / jutsu tocando;
+             over    -> partida encerrada (errou).
+           sequence: a lista de indices de selos da sequencia atual.
+           inputIndex: quantos selos o jogador ja acertou nesta rodada (ou
+           qual esta sendo mostrado, na fase showing).
+           score: pontos. completed: rodadas completadas = jutsus soltados.
+           gameToken: um numero que muda a cada nova partida. As funcoes
+           assincronas guardam o token da partida em que nasceram e, ao
+           acordar de uma espera, conferem se ele ainda e o atual; se o
+           jogador recomecou no meio, a funcao antiga percebe e desiste,
+           sem baguncar a partida nova. E uma protecao classica contra
+           "fantasmas" de partidas anteriores.
+           ---------------------------------------------------------------- */
+        var state = "idle"; // idle | showing | input | between | over
+        var sequence = [], inputIndex = 0, score = 0, completed = 0, gameToken = 0;
+
+        /* sleep(ms): espera alguns milissegundos sem travar a pagina.
+           Devolve uma Promise, o que permite escrever await sleep(750) nas
+           funcoes assincronas e ler o codigo como uma receita passo a passo.
+           say(): troca o texto da caixa de mensagem. pick(): sorteia um item
+           de uma lista (usado nas frases de elogio e de observacao). */
+        function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+        function say(text) { messageEl.textContent = text; }
+        function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+        /* setScore(v): atualiza os pontos na variavel e na tela, com o
+           efeitinho "pop" no numero. O truque remove a classe, forca o
+           navegador a recalcular o layout (void offsetWidth) e readiciona a
+           classe: sem isso, a animacao nao reiniciaria em acertos seguidos.
+           paintJutsus() faz o mesmo para o contador de jutsus soltados. */
+        function setScore(v) {
+          score = v;
+          scoreEl.textContent = String(v);
+          scoreEl.classList.remove("pop"); void scoreEl.offsetWidth; scoreEl.classList.add("pop");
+        }
+        function paintJutsus() {
+          jutsusEl.textContent = String(completed);
+          jutsusEl.classList.remove("pop"); void jutsusEl.offsetWidth; jutsusEl.classList.add("pop");
+        }
+        /* paintDots(mode): redesenha os pontinhos de progresso conforme o
+           momento: "showing" marca em laranja o selo sendo mostrado agora;
+           "input" preenche os que o jogador ja acertou; "done" preenche
+           todos (rodada completa). Recriar do zero a cada vez e simples e
+           suficiente, pois sao poucos pontinhos. */
+        function paintDots(mode) {
+          dotsEl.innerHTML = "";
+          sequence.forEach(function (_, i) {
+            var d = document.createElement("span");
+            d.className = "dot";
+            if (mode === "input" && i < inputIndex) d.classList.add("filled");
+            if (mode === "showing" && i === inputIndex) d.classList.add("watching");
+            if (mode === "done") d.classList.add("filled");
+            dotsEl.appendChild(d);
+          });
+        }
+        /* lockSeals(locked): trava ou destrava os botoes de selo. Travar
+           significa desabilitar cada botao (nao aceita clique) e deixar a
+           grade um pouco transparente (classe locked). Usado enquanto o
+           jogo mostra a sequencia e durante a animacao do jutsu. */
+        function lockSeals(locked) {
+          sealsEl.classList.toggle("locked", locked);
+          sealBtns.forEach(function (b) { b.disabled = locked; });
+        }
+        /* flashSeal(i, ms): destaca um selo por alguns milissegundos durante
+           a demonstracao da sequencia: acende o botao (classe flash), faz o
+           Naruto juntar as maos no sinal (classe sign) e toca a nota daquele
+           selo. Devolve a Promise da espera, para quem chamou aguardar o
+           destaque terminar antes de mostrar o proximo selo. */
+        function flashSeal(i, ms) {
+          var btn = sealBtns[i];
+          btn.classList.add("flash");
+          narutoEl.classList.remove("sign"); void narutoEl.offsetWidth; narutoEl.classList.add("sign");
+          tone(SEALS[i].note, Math.max(0.3, ms / 1000), "triangle", 0.17);
+          return sleep(ms).then(function () {
+            btn.classList.remove("flash");
+            narutoEl.classList.remove("sign");
+          });
+        }
+        /* sparkleBurst(): explosao de 14 brilhinhos (emojis) em posicoes e
+           direcoes sorteadas dentro do palco. Cada um se apaga sozinho apos
+           1 segundo (setTimeout + remove), para nao acumular elementos
+           invisiveis na pagina. A funcao anonima (function (el) {...})(s)
+           captura cada brilhinho separadamente, senao todos os timers
+           apagariam o ultimo criado. */
+        function sparkleBurst() {
+          var glyphs = ["✨", "⭐", "🌀", "💛"];
+          for (var i = 0; i < 14; i++) {
+            var s = document.createElement("span");
+            s.className = "sparkle";
+            s.textContent = glyphs[i % glyphs.length];
+            s.style.left = (14 + Math.random() * 72) + "%";
+            s.style.top = (10 + Math.random() * 55) + "%";
+            s.style.fontSize = (0.9 + Math.random() * 0.9) + "rem";
+            s.style.setProperty("--dx", (Math.random() * 130 - 65).toFixed(0) + "px");
+            s.style.setProperty("--dy", (-40 - Math.random() * 70).toFixed(0) + "px");
+            stageEl.appendChild(s);
+            (function (el) { setTimeout(function () { el.remove(); }, 1000); })(s);
+          }
+        }
+        /* chakraOrb(color): bolinha de chakra que sobe do Naruto a cada selo
+           acertado, na cor daquele selo. Mesmo padrao do sparkleBurst:
+           cria, anima via CSS e se remove apos 900ms. */
+        function chakraOrb(color) {
+          var o = document.createElement("span");
+          var size = 10 + Math.random() * 9;
+          o.className = "orb";
+          o.style.left = (42 + Math.random() * 16) + "%";
+          o.style.bottom = (24 + Math.random() * 8) + "%";
+          o.style.width = size + "px";
+          o.style.height = size + "px";
+          o.style.background = color;
+          o.style.boxShadow = "0 0 14px 4px " + color;
+          o.style.setProperty("--dx", (Math.random() * 70 - 35).toFixed(0) + "px");
+          sceneEl.appendChild(o);
+          setTimeout(function () { o.remove(); }, 900);
+        }
+
+        /* ---------- palco: tocar / limpar jutsu ---------- */
+        /* ----------------------------------------------------------------
+           PALCO: LIMPAR E TOCAR O JUTSU
+           clearJutsu(): volta o palco ao estado neutro. Trocar o className
+           inteiro para apenas "stage" remove de uma vez a classe play-* do
+           jutsu anterior e um eventual shake; tambem apaga o banner com o
+           nome do jutsu. Como as animacoes dependem das classes, isso
+           desliga todos os efeitos instantaneamente.
+           ---------------------------------------------------------------- */
+        function clearJutsu() {
+          stageEl.className = "stage";
+          bannerEl.textContent = "";
+        }
+        /* playJutsu(sealIndex): solta o jutsu correspondente ao selo de
+           indice sealIndex (o ultimo da sequencia completada). Passos:
+             1. limpa o palco e tira poses temporarias do Naruto;
+             2. forca recalcilo de layout (void offsetWidth) para as
+                animacoes CSS recomecarem do zero, mesmo se for o mesmo
+                jutsu da rodada anterior;
+             3. define a cor da aura e adiciona a classe play-<id>, que e o
+                gatilho de TODAS as animacoes daquele jutsu no CSS;
+             4. escreve o nome do jutsu no banner, com cor e brilho proprios;
+             5. atualiza a legenda do palco;
+             6. toca o som caracteristico, solta brilhinhos e vibra o celular
+                (navigator.vibrate, se o aparelho suportar). */
+        function playJutsu(sealIndex) {
+          var jutsu = SEALS[sealIndex].jutsu;
+          clearJutsu();
+          narutoEl.classList.remove("sign", "dizzy");
+          void stageEl.offsetWidth; /* reinicia as animações */
+          stageEl.style.setProperty("--aura", jutsu.color);
+          stageEl.classList.add("play-" + jutsu.id);
+          bannerEl.textContent = jutsu.emoji + " " + jutsu.name.toUpperCase() + "!";
+          bannerEl.style.color = jutsu.color;
+          bannerEl.style.textShadow =
+            "0 2px 0 rgba(0,0,40,.55), 0 0 22px " + jutsu.color + ", 0 0 46px " + jutsu.color;
+          stageCaption.innerHTML =
+            "O Naruto soltou: <strong>" + jutsu.emoji + " " + jutsu.name + "</strong> — " +
+            "o próximo jutsu depende do último selo da sequência!";
+          jutsuSound(jutsu.id);
+          sparkleBurst();
+          if (navigator.vibrate) navigator.vibrate([40, 40, 70]);
+        }
+
+        /* randomSeal(): sorteia o proximo selo da sequencia. O do...while
+           repete o sorteio se ele criaria TRES selos iguais seguidos, o que
+           ficaria chato/confuso de decorar. Dois iguais seguidos sao
+           permitidos. Math.random() * SEALS.length sorteia de 0 a 5. */
+        function randomSeal() {
+          var i;
+          do { i = Math.floor(Math.random() * SEALS.length); }
+          while (
+            sequence.length >= 2 &&
+            sequence[sequence.length - 1] === i &&
+            sequence[sequence.length - 2] === i
+          );
+          return i;
+        }
+
+        /* ----------------------------------------------------------------
+           MOSTRAR A SEQUENCIA (fase de decorar)
+           showSequence e assincrona (async) porque precisa ESPERAR entre um
+           selo e outro sem travar a pagina: cada await pausa so esta funcao.
+           Fluxo: trava os botoes, limpa o palco, avisa quantos selos vem,
+           espera 750ms de respiro e entao destaca um selo por vez, com
+           mensagem e pontinho acompanhando. A velocidade aumenta um pouco a
+           cada rodada completada (flashMs diminui 28ms por rodada, com piso
+           de 330ms para nao ficar impossivel). No fim, destrava os botoes e
+           passa para o estado "input": comeca a vez do jogador.
+           Apos cada espera, confere o token: se a partida foi reiniciada no
+           meio, a funcao retorna em silencio.
+           ---------------------------------------------------------------- */
+        async function showSequence(token) {
+          state = "showing";
+          lockSeals(true);
+          clearJutsu();
+          mainBtn.disabled = true;
+          mainBtn.textContent = "👀 Observe…";
+          say(pick(WATCH) + (sequence.length === 1 ? " É só 1 selo." : " São " + sequence.length + " selos."));
+          await sleep(750);
+          if (token !== gameToken) return;
+          var flashMs = Math.max(330, 560 - completed * 28);
+          for (var i = 0; i < sequence.length; i++) {
+            if (token !== gameToken) return;
+            inputIndex = i;
+            paintDots("showing");
+            say("Selo " + (i + 1) + " de " + sequence.length + ": " + SEALS[sequence[i]].emoji + " " + SEALS[sequence[i]].name + "!");
+            await flashSeal(sequence[i], flashMs);
+            await sleep(190);
+          }
+          if (token !== gameToken) return;
+          inputIndex = 0;
+          state = "input";
+          lockSeals(false);
+          paintDots("input");
+          mainBtn.textContent = "🥷 Sua vez!";
+          say(sequence.length === 1
+            ? "Sua vez! Toque no selo que você viu e solte o jutsu! 👆"
+            : "Sua vez! Repita os " + sequence.length + " selos na mesma ordem. 👆");
+        }
+
+        /* nextRound(token): comeca uma rodada nova. Acrescenta UM selo
+           sorteado ao fim da sequencia (por isso ela cresce a cada rodada),
+           atualiza o numero da rodada no placar com o efeitinho pop e manda
+           mostrar a sequencia inteira de novo. */
+        async function nextRound(token) {
+          sequence.push(randomSeal());
+          roundEl.textContent = String(sequence.length);
+          roundEl.classList.remove("pop"); void roundEl.offsetWidth; roundEl.classList.add("pop");
+          await showSequence(token);
+        }
+
+        /* ----------------------------------------------------------------
+           TRATAR O TOQUE NUM SELO (o coracao do jogo)
+           Chamada a cada clique num botao de selo, recebendo o indice i do
+           selo tocado. Primeiro, ignora cliques fora da vez do jogador
+           (state diferente de "input"). Depois compara o selo tocado com o
+           esperado na posicao atual da sequencia:
+             - ERROU: encerra a partida (detalhes no bloco abaixo);
+             - ACERTOU: pontua, da feedback e, se completou a sequencia,
+               solta o jutsu do ultimo selo e agenda a proxima rodada.
+           ---------------------------------------------------------------- */
+        async function onSealTap(i) {
+          if (state !== "input") return;
+          var token = gameToken;
+          var btn = sealBtns[i];
+
+          /* --- CAMINHO DO ERRO ---
+             O selo tocado nao e o esperado: a partida acaba. Travamos os
+             botoes, o selo errado treme avermelhado, o palco treme, o Naruto
+             fica tonto, tocam duas notas graves descendentes e o celular
+             vibra. A mensagem conta qual era o selo certo (para o jogador
+             aprender). Apos 950ms de pausa para absorver o erro, limpa os
+             efeitos e mostra o cartao de fim de jogo. */
+          if (i !== sequence[inputIndex]) {
+            state = "over";
+            lockSeals(true);
+            btn.classList.add("wrong");
+            clearJutsu();
+            stageEl.classList.add("shake");
+            narutoEl.classList.remove("sign");
+            narutoEl.classList.add("dizzy");
+            tone(196, 0.45, "sine", 0.16);
+            tone(164.8, 0.55, "sine", 0.14, 0.16);
+            if (navigator.vibrate) navigator.vibrate([90, 60, 90]);
+            var expected = SEALS[sequence[inputIndex]];
+            say("Ops! Era o selo " + expected.emoji + " " + expected.name + ". O jutsu falhou! 💨");
+            await sleep(950);
+            if (token !== gameToken) return;
+            btn.classList.remove("wrong");
+            stageEl.classList.remove("shake");
+            narutoEl.classList.remove("dizzy");
+            showGameOver();
+            return;
+          }
+
+          /* --- CAMINHO DO ACERTO ---
+             Avanca a posicao na sequencia, soma 10 pontos, pulsa o botao em
+             verde, faz o Naruto juntar as maos, toca a nota do selo, solta
+             uma bolinha de chakra na cor dele e atualiza os pontinhos.
+             Os setTimeout removem as classes temporarias apos 340ms. */
+          inputIndex++;
+          setScore(score + 10);
+          btn.classList.add("good");
+          narutoEl.classList.remove("sign"); void narutoEl.offsetWidth; narutoEl.classList.add("sign");
+          setTimeout(function () { narutoEl.classList.remove("sign"); }, 340);
+          tone(SEALS[i].note, 0.3, "triangle", 0.17);
+          chakraOrb(SEALS[i].ring);
+          setTimeout(function () { btn.classList.remove("good"); }, 340);
+          paintDots("input");
+
+          /* Se ainda faltam selos nesta rodada, avisa quantos faltam e
+             espera o proximo toque (a funcao termina aqui). */
+          if (inputIndex < sequence.length) {
+            say("Isso! O chakra está carregando… faltam " + (sequence.length - inputIndex) + ". 👆");
+            return;
+          }
+
+          /* --- RODADA COMPLETA ---
+             Sequencia inteira repetida sem erro: conta a rodada, soma o
+             bonus (10 pontos por selo da sequencia), atualiza o contador de
+             jutsus, preenche todos os pontinhos e solta o jutsu do ULTIMO
+             selo da sequencia (playJutsu). O botao principal vira o nome do
+             jutsu durante a animacao e a mensagem elogia o jogador (com
+             textos especiais nas marcas de 5 e 10 jutsus). Apos 2.3s para
+             curtir a animacao, comeca a proxima rodada, maior. */
+          /* rodada completa: o último selo solta o jutsu */
+          state = "between";
+          lockSeals(true);
+          completed++;
+          var bonus = sequence.length * 10;
+          setScore(score + bonus);
+          paintJutsus();
+          paintDots("done");
+          var lastSeal = sequence[sequence.length - 1];
+          playJutsu(lastSeal);
+          mainBtn.textContent = SEALS[lastSeal].jutsu.emoji + " " + SEALS[lastSeal].jutsu.name + "!";
+          if (completed === 5) say("5 jutsus soltados! Você já é quase um mestre dos selos! 🌟");
+          else if (completed === 10) say("10 jutsus! Você virou um mestre dos jutsus! 🏆🥷");
+          else say(pick(PRAISE) + " Bônus de +" + bonus + " pontos!");
+          await sleep(2300);
+          if (token !== gameToken) return;
+          nextRound(token);
+        }
+
+        /* ----------------------------------------------------------------
+           FIM DE JOGO
+           showGameOver(): monta o cartao de resultado. O titulo muda conforme
+           o desempenho (0 rodadas, poucas, varias ou mestre dos selos) e o
+           texto resume rodadas, jutsus soltados e pontos, cuidando do
+           singular/plural em portugues ("1 rodada" x "2 rodadas").
+           Esconde os botoes de acao, mostra o cartao, solta brilhinhos e
+           rola a pagina suavemente ate o cartao (scrollIntoView), importante
+           no celular, onde ele pode nascer fora da area visivel.
+           ---------------------------------------------------------------- */
+        function showGameOver() {
+          var roundsText = completed === 1 ? "1 rodada" : completed + " rodadas";
+          var jutsusText = completed === 1 ? "1 jutsu" : completed + " jutsus";
+          if (completed === 0) overTitle.textContent = "Ops, o selo escapou!";
+          else if (completed < 4) overTitle.textContent = "Quase lá, ninja! 🥷";
+          else if (completed < 8) overTitle.textContent = "Bela sequência! 🌟";
+          else overTitle.textContent = "Mestre dos selos! 🏆";
+          overText.textContent =
+            completed === 0
+              ? "Dessa vez nenhum jutsu saiu — acontece até com os melhores ninjas! Você fez " + score + " pontos. Bora tentar de novo?"
+              : "Você completou " + roundsText + ", soltou " + jutsusText + " com o Naruto e fez " + score + " pontos. Nada mal!";
+          gameoverEl.classList.add("show");
+          actionsEl.classList.add("hidden");
+          sparkleBurst();
+          gameoverEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+
+        /* ----------------------------------------------------------------
+           INICIAR / REINICIAR A PARTIDA
+           startGame() zera tudo: novo token (invalidando qualquer funcao da
+           partida anterior ainda esperando), sequencia vazia, pontos e
+           contadores zerados, palco limpo, legenda restaurada, cartao de fim
+           de jogo escondido, instrucoes escondidas, botao de recomecar
+           visivel e efeitos temporarios removidos dos selos. Toca duas
+           notinhas de "preparar" e, apos 650ms de respiro, chama nextRound,
+           que cria a primeira sequencia (de 1 selo) e a mostra.
+           ---------------------------------------------------------------- */
+        function startGame() {
+          gameToken++;
+          var token = gameToken;
+          sequence = []; inputIndex = 0; completed = 0;
+          setScore(0);
+          paintJutsus();
+          clearJutsu();
+          narutoEl.classList.remove("sign", "dizzy");
+          stageCaption.innerHTML =
+            "Complete a sequência e o <strong>Naruto</strong> solta o jutsu do <strong>último selo</strong> no palco! 🍥";
+          dotsEl.innerHTML = "";
+          gameoverEl.classList.remove("show");
+          actionsEl.classList.remove("hidden");
+          howtoEl.classList.add("hidden");
+          restartBtn.classList.add("show");
+          sealBtns.forEach(function (b) { b.classList.remove("wrong", "good", "flash"); });
+          tone(659.25, 0.3, "triangle", 0.14);
+          tone(880, 0.35, "triangle", 0.14, 0.12);
+          say("Preparando os selos… respire fundo! 🥷");
+          state = "between";
+          lockSeals(true);
+          mainBtn.disabled = true;
+          mainBtn.textContent = "👀 Observe…";
+          sleep(650).then(function () { if (token === gameToken) nextRound(token); });
+        }
+
+        /* Ligacao dos botoes: "Comecar o jutsu", "Jogar de novo" e
+           "Recomecar do zero" chamam todos a mesma startGame, pois comecar e
+           recomecar sao a mesma operacao neste jogo. */
+        mainBtn.addEventListener("click", startGame);
+        againBtn.addEventListener("click", startGame);
+        restartBtn.addEventListener("click", startGame);
+
+        /* Inicializacao: garante que o contador de jutsus comeca exibindo 0
+           (e ja deixa o placar consistente antes da primeira partida). */
+        paintJutsus();
+      })();
+    </script>
+  </body>
+</html>
